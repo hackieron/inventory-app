@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-
 class Item extends Model
 {
     use HasFactory;
@@ -26,9 +25,16 @@ class Item extends Model
 
     protected $casts = [
         'purchase_date' => 'date',
-         'is_borrowable' => 'boolean',
+        'is_borrowable' => 'boolean',
     ];
+    protected $appends = ['image_url'];
 
+    public function getImageUrlAttribute(): ?string
+    {
+        return $this->image
+            ? route('items.image', ['item' => $this->getKey()])
+            : null;
+    }
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
@@ -42,6 +48,11 @@ class Item extends Model
     public function borrowings(): HasMany
     {
         return $this->hasMany(Borrowing::class);
+    }
+
+    public function borrowingRequests(): HasMany
+    {
+        return $this->hasMany(BorrowingRequest::class);
     }
 
     public function histories(): HasMany

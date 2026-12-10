@@ -1,27 +1,36 @@
 import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import {
-  router,
-  useFocusEffect,
-  useLocalSearchParams,
-} from 'expo-router';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 
-import { colors, spacing, radius } from '@/constants/theme';
-
-import type { Item } from '@/types/item';
+import { colors, spacing } from '@/constants/theme';
 import { getItem, toggleItemBorrowable } from '@/api/items';
+import EditItemForm from '@/features/items/components/EditItemForm';
+import ItemImagePicker from '@/features/items/components/ItemImagePicker';
+import ItemPreview from '@/features/items/components/ItemPreview';
+import { useEditItem } from '@/features/items/hooks/useEditItem';
+import { itemStyles as s } from '@/features/items/styles/createItemStyles';
+import type { Item } from '@/types/item';
+
+import {
+  CurrentBorrowingCard,
+  ItemActions,
+  ItemHeader,
+  ItemHistory,
+  ItemInformationCard,
+  ItemLoading,
+  ItemNotFound,
+  ItemTitleSection,
+  TextCard,
+} from '@/components/item-details/Index';
+
 export default function ItemDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
 
   const loadItem = async () => {
     try {
@@ -33,290 +42,90 @@ export default function ItemDetailsScreen() {
       setLoading(false);
     }
   };
+
   const handleToggleBorrowable = async () => {
     if (!item) return;
 
     try {
       await toggleItemBorrowable(item.id);
-
       await loadItem();
     } catch (error) {
-      console.error(
-        'Failed to update borrowable status:',
-        error
-      );
+      console.error('Failed to update borrowable status:', error);
     }
   };
+
   useFocusEffect(
     useCallback(() => {
       loadItem();
     }, [id])
   );
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator
-          size="large"
-          color={colors.primary}
-        />
-      </View>
-    );
-  }
+  if (loading) return <ItemLoading />;
+  if (!item) return <ItemNotFound />;
 
-  if (!item) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.errorText}>
-          Item not found.
-        </Text>
-
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.back()}
-        >
-          <Text style={styles.backButtonText}>
-            Go Back
-          </Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  if (editing) return <EditScreen item={item} onCancel={() => setEditing(false)} onSaved={loadItem} />;
 
   const isBorrowed = item.status === 'borrowed';
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-        >
-          <Text style={styles.back}>
-            ‹ Back
-          </Text>
-        </TouchableOpacity>
-      </View>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <ItemHeader />
 
-      {/* Item title */}
-      <View style={styles.titleSection}>
-        <View style={styles.titleRow}>
-          <Text style={styles.title}>
-            {item.name}
-          </Text>
+      <ItemTitleSection item={item} isBorrowed={isBorrowed} />
 
-          <View
-            style={[
-              styles.statusBadge,
-              isBorrowed && styles.borrowedBadge,
-            ]}
-          >
-            <Text style={styles.statusText}>
-              {isBorrowed ? 'Borrowed' : 'Stored'}
-            </Text>
-          </View>
-        </View>
+      <ItemInformationCard item={item} />
 
-        {item.category && (
-          <Text style={styles.category}>
-            {item.category.name}
-          </Text>
-        )}
-      </View>
+      {isBorrowed && item.current_borrowing && (
+        <CurrentBorrowingCard borrowing={item.current_borrowing} />
+      )}
 
-      {/* Item information */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>
-          ITEM INFORMATION
-        </Text>
-
-        <InfoRow
-          label="Location"
-          value={
-            item.location
-              ? `📍 ${item.location.name}`
-              : 'No location'
-          }
-        />
-
-        <InfoRow
-          label="Serial Number"
-          value={item.serial_number || 'None'}
-        />
-
-        <InfoRow
-          label="Purchase Date"
-          value={item.purchase_date || 'None'}
-        />
-      </View>
-
-      {/* Borrowing */}
-      {isBorrowed &&
-        item.current_borrowing?.contact && (
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>
-              CURRENTLY BORROWED
-            </Text>
-
-            <InfoRow
-              label="Borrowed By"
-              value={
-                item.current_borrowing.contact.name
-              }
-            />
-
-            {item.current_borrowing.expected_return_at && (
-              <InfoRow
-                label="Expected Return"
-                value={
-                  item.current_borrowing
-                    .expected_return_at
-                }
-              />
-            )}
-
-            <TouchableOpacity
-              style={styles.returnButton}
-            >
-              <Text style={styles.returnButtonText}>
-                Return Item
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-      {/* Description */}
       {item.description && (
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            DESCRIPTION
-          </Text>
-
-          <Text style={styles.description}>
-            {item.description}
-          </Text>
-        </View>
+        <TextCard title="DESCRIPTION" text={item.description} />
       )}
 
-      {/* Notes */}
-      {item.notes && (
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            NOTES
-          </Text>
+      {item.notes && <TextCard title="NOTES" text={item.notes} />}
 
-          <Text style={styles.description}>
-            {item.notes}
-          </Text>
-        </View>
-      )}
+      <ItemActions
+        isBorrowed={isBorrowed}
+        isBorrowable={item.is_borrowable}
+        onEdit={() => {
+          setEditing(true)
+        }}
+        onToggleBorrowable={handleToggleBorrowable}
+      />
 
-      {/* Actions */}
-      <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.primaryButton}
-          onPress={() => {
-            // We'll implement this next
-          }}
-        >
-          <Text style={styles.primaryButtonText}>
-            Edit Item
-          </Text>
-        </TouchableOpacity>
-
-        {!isBorrowed && (
-          <TouchableOpacity
-            style={styles.secondaryButton}
-            onPress={handleToggleBorrowable}
-          >
-            <Text style={styles.secondaryButtonText}>
-              {item.is_borrowable
-                ? 'Disable Borrowing'
-                : 'Make Available for Borrowing'}
-            </Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* History */}
-      <View style={styles.historySection}>
-        <Text style={styles.sectionTitle}>
-          HISTORY
-        </Text>
-
-        {item.histories?.length ? (
-          item.histories.map((history) => (
-            <View
-              key={history.id}
-              style={styles.historyItem}
-            >
-              <View style={styles.historyDot} />
-
-              <View style={styles.historyContent}>
-                <Text style={styles.historyAction}>
-                  {history.action}
-                </Text>
-
-                {history.description && (
-                  <Text style={styles.historyDescription}>
-                    {history.description}
-                  </Text>
-                )}
-
-                {history.old_location ||
-                  history.new_location ? (
-                  <Text style={styles.historyLocation}>
-                    {history.old_location || '—'}
-                    {' → '}
-                    {history.new_location || '—'}
-                  </Text>
-                ) : null}
-
-                {history.contact && (
-                  <Text style={styles.historyContact}>
-                    👤 {history.contact.name}
-                  </Text>
-                )}
-
-                <Text style={styles.historyDate}>
-                  {new Date(
-                    history.created_at
-                  ).toLocaleString()}
-                </Text>
-              </View>
-            </View>
-          ))
-        ) : (
-          <Text style={styles.noHistory}>
-            No history yet.
-          </Text>
-        )}
-      </View>
+      <ItemHistory histories={item.histories} />
     </ScrollView>
   );
 }
 
-function InfoRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>
-        {label}
-      </Text>
+function EditScreen({ item, onCancel, onSaved }: { item: Item; onCancel: () => void; onSaved: () => Promise<void> }) {
+  const insets = useSafeAreaInsets();
+  const { values, setField, loading, submit } = useEditItem(item);
+  const handleSave = async () => { if (await submit()) { await onSaved(); onCancel(); } };
 
-      <Text style={styles.infoValue}>
-        {value}
-      </Text>
+  return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={[s.header, { paddingTop: Math.max(insets.top, 12) }]}>
+      <Pressable onPress={onCancel} accessibilityLabel="Cancel editing" style={s.back}><Ionicons name="close" size={21} color={colors.text} /></Pressable>
+      <Text style={s.headerTitle}>Edit Item</Text><View style={{ width: 42 }} />
     </View>
-  );
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={s.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <View><Text style={s.eyebrow}>INVENTORY MANAGEMENT</Text><Text style={s.title}>Update your item</Text><Text style={s.subtitle}>Keep the details and photo up to date.</Text></View>
+      <ItemPreview name={values.name} serialNumber={values.serialNumber} imageUri={values.image?.uri || item.image_url || undefined} />
+      <ItemImagePicker
+        value={values.image}
+        existingImageUri={item.image_url}
+        showRemove={false}
+        onChange={(image) => setField('image', image)}
+      />
+      <EditItemForm values={values} setField={setField} imageUri={values.image?.uri || item.image_url} />
+    </ScrollView>
+    <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+      <Pressable accessibilityRole="button" disabled={loading} onPress={handleSave} style={[s.save, loading && { opacity: 0.6 }]}>
+        {loading ? <ActivityIndicator color="#fff" /> : <><Ionicons name="checkmark-circle-outline" size={21} color="#fff" /><Text style={s.saveText}>Save Changes</Text></>}
+      </Pressable>
+    </View>
+  </KeyboardAvoidingView>;
 }
 
 const styles = StyleSheet.create({
@@ -324,232 +133,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-
   content: {
     padding: spacing.lg,
     paddingBottom: spacing.xl * 2,
-  },
-
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: colors.bg,
-    padding: spacing.lg,
-  },
-
-  errorText: {
-    color: colors.text,
-    fontSize: 16,
-    marginBottom: spacing.md,
-  },
-
-  header: {
-    marginBottom: spacing.lg,
-  },
-
-  back: {
-    fontSize: 15,
-    color: colors.textMuted,
-  },
-
-  titleSection: {
-    marginBottom: spacing.lg,
-  },
-
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-
-  title: {
-    flex: 1,
-    fontSize: 26,
-    fontWeight: '700',
-    color: colors.text,
-  },
-
-  category: {
-    marginTop: spacing.xs,
-    fontSize: 14,
-    color: colors.textMuted,
-  },
-
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: 'rgba(80, 200, 120, 0.15)',
-  },
-
-  borrowedBadge: {
-    backgroundColor: 'rgba(255, 180, 80, 0.15)',
-  },
-
-  statusText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.text,
-  },
-
-  card: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-
-  sectionTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textMuted,
-    letterSpacing: 0.5,
-    marginBottom: spacing.md,
-  },
-
-  infoRow: {
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-
-  infoLabel: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginBottom: 3,
-  },
-
-  infoValue: {
-    fontSize: 15,
-    color: colors.text,
-  },
-
-  description: {
-    fontSize: 14,
-    color: colors.text,
-    lineHeight: 21,
-  },
-
-  actions: {
-    gap: spacing.sm,
-    marginBottom: spacing.xl,
-  },
-
-  primaryButton: {
-    minHeight: 50,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-
-  secondaryButton: {
-    minHeight: 50,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  secondaryButtonText: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-
-  returnButton: {
-    marginTop: spacing.md,
-    minHeight: 45,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  returnButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-
-  historySection: {
-    marginTop: spacing.sm,
-  },
-
-  historyItem: {
-    flexDirection: 'row',
-    marginBottom: spacing.md,
-  },
-
-  historyDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.primary,
-    marginTop: 5,
-    marginRight: spacing.sm,
-  },
-
-  historyContent: {
-    flex: 1,
-  },
-
-  historyAction: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.text,
-    textTransform: 'capitalize',
-  },
-
-  historyDescription: {
-    marginTop: 3,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-
-  historyLocation: {
-    marginTop: 5,
-    fontSize: 13,
-    color: colors.text,
-  },
-
-  historyContact: {
-    marginTop: 5,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-
-  historyDate: {
-    marginTop: 5,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-
-  noHistory: {
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-
-  backButton: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.primary,
-    borderRadius: radius.md,
-  },
-
-  backButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
   },
 });

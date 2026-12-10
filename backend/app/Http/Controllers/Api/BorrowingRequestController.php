@@ -39,6 +39,7 @@ class BorrowingRequestController extends Controller
             })
             ->with([
                 'item',
+                'item.user:id,name,email,avatar',
                 'requester',
             ])
             ->latest()
@@ -69,6 +70,7 @@ class BorrowingRequestController extends Controller
         $requests = BorrowingRequest::query()
             ->where('requester_id', $request->user()->id)
             ->with([
+                'item.user:id,name,email,avatar',
                 'item.category',
                 'item.location',
             ])
@@ -114,6 +116,20 @@ class BorrowingRequestController extends Controller
         if ($item->user_id === $request->user()->id) {
             return response()->json([
                 'message' => 'You cannot request your own item.',
+            ], 403);
+        }
+
+        $isContact = $request->user()
+            ->contacts()
+            ->where('contact_user_id', $item->user_id)
+            ->whereHas('contactUser.contacts', function ($query) use ($request) {
+                $query->where('contact_user_id', $request->user()->id);
+            })
+            ->exists();
+
+        if (!$isContact) {
+            return response()->json([
+                'message' => 'You can only request items from your contacts.',
             ], 403);
         }
 
