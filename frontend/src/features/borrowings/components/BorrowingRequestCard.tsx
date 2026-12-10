@@ -2,19 +2,21 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing } from '@/constants/theme';
+import { useAuthImageSource } from '@/hooks/use-auth-image-source';
 import type { BorrowingRequest } from '@/types/borrowing';
 
 type Props = { request: BorrowingRequest; mode: 'mine' | 'incoming'; busy?: boolean; onAction: (action: 'approve' | 'reject' | 'cancel') => void };
 
 export default function BorrowingRequestCard({ request, mode, busy, onAction }: Props) {
   const item = request.item;
+  const imageSource = useAuthImageSource(item?.image_url);
   const title = item?.name || `Item #${request.item_id}`;
   const statusColor = request.status === 'approved' ? '#2E8B57' : request.status === 'rejected' || request.status === 'cancelled' ? colors.danger : colors.textMuted;
   const returnDate = request.expected_return_at ? new Date(request.expected_return_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Not specified';
 
   return <View style={styles.card}>
     <View style={styles.hero}>
-      {item?.image_url ? <Image source={{ uri: item.image_url }} style={styles.image} contentFit="cover" transition={180} /> : <View style={styles.fallback}><Ionicons name="cube-outline" size={42} color="rgba(255,255,255,0.78)" /></View>}
+      {imageSource ? <Image source={imageSource} style={styles.image} contentFit="cover" transition={180} /> : <View style={styles.fallback}><Ionicons name="cube-outline" size={42} color="rgba(255,255,255,0.78)" /></View>}
       <View style={styles.overlay} />
       <View style={[styles.statusBadge, { backgroundColor: request.status === 'pending' ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.88)' }]}><View style={[styles.statusDot, { backgroundColor: statusColor }]} /><Text style={[styles.statusText, { color: statusColor }]}>{request.status}</Text></View>
       <View style={styles.heroCopy}><Text style={styles.name} numberOfLines={2}>{title}</Text>{!!item?.category && <Text style={styles.category}>{item.category.name}</Text>}</View>

@@ -7,8 +7,7 @@ import type { Item } from '@/types/item';
 import type { ItemsMapProps } from './ItemsMap';
 import { getToken } from '@/utils/auth';
 import { resolveMediaUrl } from '@/utils/media';
-import * as maplibregl from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
+import { maplibregl } from '@/utils/maplibre-web';
 
 export default function ItemsMap({ items, unmappedItems, region }: ItemsMapProps) {
   const mapContainer = useRef<View>(null);

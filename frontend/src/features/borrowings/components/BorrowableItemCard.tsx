@@ -2,14 +2,16 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing } from '@/constants/theme';
+import { useAuthImageSource } from '@/hooks/use-auth-image-source';
 import type { Item } from '@/types/item';
 
 type Props = { item: Item; onRequest: () => void };
 
 export default function BorrowableItemCard({ item, onRequest }: Props) {
+  const imageSource = useAuthImageSource(item.image_url);
   return <View style={styles.card}>
     <View style={styles.hero}>
-      {item.image_url ? <Image source={{ uri: item.image_url }} style={styles.image} contentFit="cover" transition={180} /> : <View style={styles.imageFallback}><Ionicons name="cube-outline" size={42} color="rgba(255,255,255,0.78)" /></View>}
+      {imageSource ? <Image source={imageSource} style={styles.image} contentFit="cover" transition={180} /> : <View style={styles.imageFallback}><Ionicons name="cube-outline" size={42} color="rgba(255,255,255,0.78)" /></View>}
       <View style={styles.heroOverlay} />
       <View style={styles.available}><View style={styles.dot} /><Text style={styles.availableText}>Available to borrow</Text></View>
       <View style={styles.heroCopy}><Text style={styles.name} numberOfLines={2}>{item.name}</Text>{!!item.category && <Text style={styles.category}>{item.category.name}</Text>}</View>

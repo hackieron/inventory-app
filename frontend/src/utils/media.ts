@@ -17,6 +17,12 @@ export function resolveMediaUrl(value?: string | null): string | null {
     // Cloudflare tunnels redirect HTTP to HTTPS. Browsers reject that redirect
     // during authenticated CORS/preflight image requests, so normalize remote
     // asset URLs before React Native/Web fetches them.
+    // Same host as the configured API (e.g. a LAN IP): trust its protocol,
+    // since `php artisan serve` has no TLS.
+    if (assetUrl.host === configuredUrl.host) {
+      return `${configuredUrl.origin}${assetUrl.pathname}${assetUrl.search}`;
+    }
+
     if (!isLocalHost(assetUrl.hostname)) {
       if (assetUrl.protocol === 'http:') assetUrl.protocol = 'https:';
       return assetUrl.toString();

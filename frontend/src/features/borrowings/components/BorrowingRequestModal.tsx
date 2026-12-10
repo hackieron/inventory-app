@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { requestBorrowing } from '@/api/borrowings';
 import { colors, radius, spacing } from '@/constants/theme';
+import { useAuthImageSource } from '@/hooks/use-auth-image-source';
 import type { Item } from '@/types/item';
 import DatePickerField from '@/features/items/components/DatePickerField';
 
@@ -25,6 +26,7 @@ export default function BorrowingRequestModal({ item, onClose, onSubmitted }: Pr
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const today = new Date();
+  const imageSource = useAuthImageSource(item?.image_url);
 
   const submit = async () => {
     if (!item) return;
@@ -64,7 +66,7 @@ export default function BorrowingRequestModal({ item, onClose, onSubmitted }: Pr
             </Pressable>
           </View>
           <View style={styles.itemCard}>
-            {item?.image_url ? <Image source={{ uri: item.image_url }} style={styles.itemImage} contentFit="cover" /> : <View style={styles.itemImageFallback}><Ionicons name="cube-outline" size={28} color={colors.textMuted} /></View>}
+            {imageSource ? <Image source={imageSource} style={styles.itemImage} contentFit="cover" /> : <View style={styles.itemImageFallback}><Ionicons name="cube-outline" size={28} color={colors.textMuted} /></View>}
             <View style={styles.itemDetails}>
               <Text style={styles.itemOverline}>ITEM DETAILS</Text>
               <Text style={styles.itemName} numberOfLines={2}>{item?.name}</Text>

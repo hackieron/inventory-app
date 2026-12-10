@@ -269,7 +269,9 @@ class AuthController extends Controller
         $user = $request->user();
         abort_unless($user->avatar && Storage::disk('local')->exists($user->avatar), 404);
 
-        return response()->file(Storage::disk('local')->path($user->avatar));
+        return response()->file(Storage::disk('local')->path($user->avatar), [
+            'Cache-Control' => 'private, no-store, max-age=0',
+        ]);
     }
 
     public function updatePassword(Request $request): JsonResponse
