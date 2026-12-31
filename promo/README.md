@@ -1,7 +1,7 @@
 # The Patago film
 
 - `STORYBOARD.md`: the story, times, taps, words and decisions.
-- `src/`: Remotion 4.0.553, compositions `Landscape` (1920x1080) and `Portrait` (1080x1920). Both still show `Placeholder.tsx`: the real screens at the right times, without camera or motion.
+- `src/`: Remotion 4.0.551, compositions `Landscape` (1920x1080) and `Portrait` (1080x1920). Both still show `Placeholder.tsx`: the real screens at the right times, without camera or motion.
 - `public/`: what the capture made. `shots/` whole screens (1560x3376, 4 times a 390x844 phone), `pieces/dark` and `pieces/light` loose parts on nothing, `objects/still` and `objects/room` every 3D object on nothing, `objects/tent-turn` 48 pictures of one full turn.
 - `src/shots.json`: for each screen, where its parts are, in phone points (times 4 for pixels). For each piece, `box` is the part inside its picture (the rest is room for its shadow) and `on` is where it was on the screen.
 

@@ -11,10 +11,10 @@
     "types": "tsc --noEmit"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.553",
+    "@remotion/cli": "4.0.551",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "remotion": "4.0.553"
+    "remotion": "4.0.551"
   },
   "devDependencies": {
     "@types/react": "19.2.2",
