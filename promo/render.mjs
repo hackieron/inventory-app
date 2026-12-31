@@ -60,8 +60,9 @@ for (const [name, id] of FILMS) {
   if (whole) {
     const out = join(PROMO, draft ? 'out' : 'film', `patago-${name}.mp4`);
     mkdirSync(dirname(out), { recursive: true });
+    // The exact rounding matters: without it every grey comes out a little green.
     await run('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(folder, '%04d.jpeg'), ...(existsSync(sound) ? ['-i', sound] : []),
-      '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709:flags=lanczos,format=yuv420p', '-c:v', 'libx264', '-preset', draft ? 'veryfast' : 'veryslow', '-crf', draft ? '26' : '21', '-tune', 'animation', '-profile:v', 'high',
+      '-vf', 'scale=in_color_matrix=bt601:in_range=full:out_range=tv:out_color_matrix=bt709:flags=lanczos+accurate_rnd+full_chroma_int+full_chroma_inp,format=yuv420p', '-c:v', 'libx264', '-preset', draft ? 'veryfast' : 'veryslow', '-crf', draft ? '26' : '21', '-tune', 'animation', '-profile:v', 'high',
       '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', out]);
     if (!draft) await sharp(join(folder, `${String(Math.round(POSTER[name] * FPS)).padStart(4, '0')}.jpeg`)).webp({ quality: 88 }).toFile(join(PROMO, 'film', `patago-${name}.webp`));
     console.log(`${out}: ${(statSync(out).size / 1e6).toFixed(1)} MB, ${Math.round((Date.now() - started) / 1000)} s`);
