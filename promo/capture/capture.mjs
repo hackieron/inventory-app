@@ -2,12 +2,12 @@
 //   node capture/capture.mjs            builds the web app, then captures everything
 //   node capture/capture.mjs --keep-web uses the web build of the last run
 // Writes public/shots (whole screens), public/pieces (loose parts, transparent), public/objects and src/shots.json.
-import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { BIG, HERO, TURNS, drawObjects } from './objects.mjs';
+import { BIG, HERO, RISE, TURNS, copyObjects, drawObjects } from './objects.mjs';
 import { API, APP, buildWeb, setServerClock, startServers } from './servers.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -260,14 +260,6 @@ async function walk(browser, theme) {
   await page.context().close();
 }
 
-function copyObjects() {
-  const folders = { still: 'objects/still', room: 'objects/room', turn: `objects/${HERO}-turn` };
-  for (const [from, to] of Object.entries(folders)) {
-    mkdirSync(join(PUBLIC, to), { recursive: true });
-    for (const file of readdirSync(join(BIG, from))) copyFileSync(join(BIG, from, file), join(PUBLIC, to, file));
-  }
-}
-
 const started = Date.now();
 for (const folder of ['shots', 'pieces', 'objects']) rmSync(join(PUBLIC, folder), { recursive: true, force: true });
 for (const folder of ['shots', 'pieces/dark', 'pieces/light']) mkdirSync(join(PUBLIC, folder), { recursive: true });
@@ -284,5 +276,5 @@ try {
   await browser.close();
 }
 if (problems.length) throw new Error(`The app had problems:\n${[...new Set(problems)].join('\n')}`);
-writeFileSync(join(PROMO, 'src/shots.json'), `${JSON.stringify({ phone: { ...PHONE, scale: SCALE, insets: INSETS }, turns: { count: TURNS, folder: `objects/${HERO}-turn`, pointsPerTurn: 11 * 24 }, shots, pieces }, null, 1)}\n`);
+writeFileSync(join(PROMO, 'src/shots.json'), `${JSON.stringify({ phone: { ...PHONE, scale: SCALE, insets: INSETS }, turns: { count: TURNS, folder: `objects/${HERO}-turn`, pointsPerTurn: 11 * 24 }, rise: { last: RISE, folder: `objects/${HERO}-rise` }, shots, pieces }, null, 1)}\n`);
 console.log(`${Object.keys(shots).length} screens and ${Object.keys(pieces).length} pieces in ${Math.round((Date.now() - started) / 1000)} s`);

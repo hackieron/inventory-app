@@ -9,9 +9,13 @@
   }
  },
  "turns": {
-  "count": 48,
+  "count": 144,
   "folder": "objects/tent-turn",
   "pointsPerTurn": 264
+ },
+ "rise": {
+  "last": 48,
+  "folder": "objects/tent-rise"
  },
  "shots": {
   "home-aparador": {

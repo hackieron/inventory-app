@@ -7,8 +7,11 @@
     "objects": "node capture/objects.mjs",
     "capture": "node capture/capture.mjs",
     "check": "node capture/check.mjs",
-    "preview": "node capture/preview.mjs",
-    "types": "tsc --noEmit"
+    "preview": "node render.mjs --draft",
+    "types": "tsc --noEmit",
+    "film": "node render.mjs",
+    "sound": "node sound/make.mjs",
+    "measure": "node sound/check.mjs"
   },
   "dependencies": {
     "@remotion/cli": "4.0.553",
