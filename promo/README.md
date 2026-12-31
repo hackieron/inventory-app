@@ -2,7 +2,7 @@
 
 - `STORYBOARD.md`: the story, times, taps, words and decisions.
 - `film/`: the finished film for the web, `patago-wide.mp4` (1920x1080) and `patago-tall.mp4` (1080x1920), each with a poster picture of the same name.
-- `src/`: the film, in Remotion 4.0.553, as the compositions `Landscape` and `Portrait`. `scenes.ts` has every time and word, `Film.tsx` the story and the camera of each shape, `Strip.tsx` the days, `parts.tsx` the phone, screens, room, finger and words, `motion.ts` the movement.
+- `src/`: the film, in Remotion 4.0.551, as the compositions `Landscape` and `Portrait`. `scenes.ts` has every time and word, `Film.tsx` the story and the camera of each shape, `Strip.tsx` the days, `parts.tsx` the phone, screens, room, finger and words, `motion.ts` the movement.
 - `sound/make.mjs`: the music and the small sounds, all calculated in this one script. No samples and no downloads, so nothing needs a licence. `sound/check.mjs` measures it.
 - `render.mjs`: makes both films.
 - `public/`: what the capture made. `shots/` whole screens (1560x3376, 4 times a 390x844 phone), `pieces/dark` and `pieces/light` loose parts on nothing, `objects/still` and `objects/room` every 3D object on nothing, `objects/tent-turn` 144 pictures of one full turn, `objects/tent-rise` the tent on its way from its look in the room (000) to its look on its page (048).
