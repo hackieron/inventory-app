@@ -1,86 +1,206 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { RefreshControl, ScrollView, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import Toast from 'react-native-toast-message';
-import { useFocusEffect } from 'expo-router';
-import { discoverItems } from '@/api/items';
-import { colors, radius, spacing } from '@/constants/theme';
-import type { Item } from '@/types/item';
-import BorrowingRequestModal from '@/features/borrowings/components/BorrowingRequestModal';
+
+import ItemRow from '@/components/items/ItemRow';
+import { Button, IconButton } from '@/components/ui/Button';
+import { SearchField } from '@/components/ui/Field';
+import { Chip, Notice, ScreenHeader, SectionHeader, Skeleton } from '@/components/ui/Screen';
+import { Text } from '@/components/ui/Text';
+import { spacing } from '@/constants/theme';
+import { themed, useColors } from '@/hooks/use-palette';
 import BorrowingRequestCard from '@/features/borrowings/components/BorrowingRequestCard';
-import BorrowableItemCard from '@/features/borrowings/components/BorrowableItemCard';
-import { useBorrowingRequests } from '@/features/borrowings/hooks/useBorrowingRequests';
+import BorrowingRequestModal from '@/features/borrowings/components/BorrowingRequestModal';
+import LoanStrip, { type StripLoan } from '@/features/borrowings/components/LoanStrip';
+import { useBorrowings } from '@/features/borrowings/hooks/useBorrowings';
+import type { BorrowingRequest } from '@/types/borrowing';
+import type { Item } from '@/types/item';
+import { pickedDay, shortDate } from '@/utils/dates';
+import { nounFor } from '@/utils/item-object';
+import { firstName, loanState } from '@/utils/loan';
 
-type ViewMode = 'discover' | 'mine' | 'incoming';
+/** How many of the friends' things show before "Show more". */
+const PAGE = 8;
+const ANSWERS = { pending: 'waiting', approved: 'agreed', rejected: 'declined', cancelled: 'cancelled' };
 
-export default function BorrowedScreen() {
-  const [items, setItems] = useState<Item[]>([]);
-  const [selectedItem, setSelectedItem] = useState<Item | null>(null);
-  const [mode, setMode] = useState<ViewMode>('discover');
-  const [busyId, setBusyId] = useState<number | null>(null);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('All');
-  const [page, setPage] = useState(1);
-  const pageSize = 6;
-  const { mine, incoming, loading, refreshing, load: loadRequests, runAction } = useBorrowingRequests();
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const shortName = (item: Parameters<typeof nounFor>[0]) => capital(nounFor(item) ?? item?.name ?? 'Item');
 
-  const loadAll = useCallback(async () => {
-    const [discovered] = await Promise.all([discoverItems(), loadRequests()]);
-    setItems(discovered);
-  }, [loadRequests]);
+export default function BorrowingScreen() {
+  const colors = useColors();
+  const styles = useStyles();
+  const { data, failed, refreshing, load, refresh, act } = useBorrowings();
+  const [asking, setAsking] = useState<Item | null>(null);
+  const [sent, setSent] = useState<BorrowingRequest | null>(null);
+  const [answering, setAnswering] = useState<{ id: number; action: 'approve' | 'reject' } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const [earlierOpen, setEarlierOpen] = useState(false);
 
-  useFocusEffect(useCallback(() => { loadAll(); }, [loadAll]));
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const performAction = async (action: 'approve' | 'reject' | 'cancel', id: number) => {
-    setBusyId(id);
-    const labels = { approve: 'approved', reject: 'rejected', cancel: 'cancelled' } as const;
+  const ownerOf = useMemo(() => new Map(data?.mine.map((request) => [request.item_id, request.item?.user?.name])), [data]);
+
+  const loans = useMemo<StripLoan[]>(() => {
+    if (!data) return [];
+    const open = (item: Item) => () => router.push({ pathname: '/app/items/[id]', params: { id: String(item.id) } });
+    return [
+      ...data.lent.map((item) => {
+        const { start, due } = loanState(item.current_borrowing!);
+        const who = item.current_borrowing?.contact?.name;
+        return { key: `lent-${item.id}`, label: `${shortName(item)}, lent${who ? ` to ${firstName(who)}` : ''}`, start, end: due, kind: 'lent' as const, onPress: open(item) };
+      }),
+      ...data.borrowed.map((loan) => {
+        const { start, due } = loanState(loan);
+        const owner = ownerOf.get(loan.item_id);
+        return { key: `borrowed-${loan.id}`, label: `${shortName(loan.item)}, ${owner ? `from ${firstName(owner)}` : 'borrowed'}`, start, end: due, kind: 'borrowed' as const };
+      }),
+      ...data.incoming.filter(({ status }) => status === 'pending').map((request) => ({
+        key: `asked-${request.id}`, label: `${shortName(request.item)}, ${firstName(request.requester?.name)} asked`, start: new Date(), end: pickedDay(request.expected_return_at), kind: 'asked' as const,
+      })),
+    ];
+  }, [data, ownerOf]);
+
+  const answer = async (request: BorrowingRequest, action: 'approve' | 'reject') => {
+    setAnswering({ id: request.id, action });
     try {
-      await runAction(action, id);
-      Toast.show({
-        type: 'success',
-        text1: `Request ${labels[action]}`,
-        text2: `The borrowing request was ${labels[action]} successfully.`,
-        position: 'top',
-        visibilityTime: 3000,
-        autoHide: true,
-      });
+      await act(action, request.id);
+      const name = request.item?.name ?? 'The item';
+      Toast.show(action === 'approve'
+        ? { type: 'success', text1: `${name} is lent to ${firstName(request.requester?.name)}` }
+        : { type: 'success', text1: 'Request declined' });
     } catch (error: any) {
-      Toast.show({
-        type: 'error',
-        text1: 'Request update failed',
-        text2: error?.response?.data?.message || 'Unable to update the request.',
-        position: 'top',
-        visibilityTime: 4000,
-        autoHide: true,
-      });
-    } finally { setBusyId(null); }
+      Toast.show({ type: 'error', text1: 'This was not saved', text2: error?.response?.data?.message ?? 'Check your connection, then try again.' });
+    }
+    setAnswering(null);
   };
 
-  const categories = useMemo(() => ['All', ...Array.from(new Set(items.map((item) => item.category?.name).filter((name): name is string => !!name))).sort()], [items]);
-  const filteredItems = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return items.filter((item) => {
-      const matchesCategory = category === 'All' || item.category?.name === category;
-      const searchable = [item.name, item.description, item.notes, item.serial_number, item.location?.name, item.category?.name].filter(Boolean).join(' ').toLowerCase();
-      return matchesCategory && (!needle || searchable.includes(needle));
-    });
-  }, [items, search, category]);
-  const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
-  const visibleItems = filteredItems.slice((page - 1) * pageSize, page * pageSize);
+  const cancel = async (request: BorrowingRequest) => {
+    try {
+      await act('cancel', request.id);
+      Toast.show({ type: 'success', text1: 'Request cancelled' });
+    } catch (error: any) {
+      Toast.show({ type: 'error', text1: 'This was not saved', text2: error?.response?.data?.message ?? 'Check your connection, then try again.' });
+    }
+    setSent(null);
+  };
 
-  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>;
-  const visibleRequests = mode === 'mine' ? mine : incoming;
+  if (!data) {
+    return (
+      <View style={styles.screen}>
+        <ScreenHeader title="Borrowing" />
+        {failed
+          ? <Notice title="Your loans did not load" text="Check your connection, then try again." action="Try again" onAction={() => void load()} />
+          : <View style={styles.side}><Skeleton rows={5} /></View>}
+      </View>
+    );
+  }
 
-  return <><ScrollView style={styles.container} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadAll} />}>
-    <View style={styles.header}><Text style={styles.title}>Borrowing</Text><Text style={styles.subtitle}>Discover shared items and manage borrowing requests.</Text></View>
-    <View style={styles.segment}><Segment label="Discover" active={mode === 'discover'} onPress={() => setMode('discover')} /><Segment label={`My requests${mine.filter((r) => r.status === 'pending').length ? ` · ${mine.filter((r) => r.status === 'pending').length}` : ''}`} active={mode === 'mine'} onPress={() => setMode('mine')} /><Segment label={`Incoming${incoming.filter((r) => r.status === 'pending').length ? ` · ${incoming.filter((r) => r.status === 'pending').length}` : ''}`} active={mode === 'incoming'} onPress={() => setMode('incoming')} /></View>
-    {mode === 'discover' ? <><View style={styles.searchBox}><Ionicons name="search-outline" size={19} color={colors.textMuted} /><TextInput value={search} onChangeText={(value) => { setSearch(value); setPage(1); }} placeholder="Search items, location, or category" placeholderTextColor={colors.placeholder} style={styles.searchInput} accessibilityLabel="Search borrowable items" />{search.length > 0 && <Pressable onPress={() => { setSearch(''); setPage(1); }} hitSlop={10}><Ionicons name="close-circle" size={18} color={colors.textMuted} /></Pressable>}</View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>{categories.map((name) => <Pressable key={name} onPress={() => { setCategory(name); setPage(1); }} style={[styles.filterChip, category === name && styles.filterChipActive]}><Text style={[styles.filterText, category === name && styles.filterTextActive]}>{name}</Text></Pressable>)}</ScrollView><View style={styles.resultsRow}><Text style={styles.sectionTitle}>AVAILABLE TO BORROW</Text><Text style={styles.resultCount}>{filteredItems.length} item{filteredItems.length === 1 ? '' : 's'}</Text></View>{filteredItems.length === 0 ? <Empty icon="search-outline" text="No items match your search or filter." /> : <>{visibleItems.map((item) => <BorrowableItemCard key={item.id} item={item} onRequest={() => setSelectedItem(item)} />)}<View style={styles.pagination}><Pressable disabled={page <= 1} onPress={() => setPage((value) => value - 1)} style={[styles.pageButton, page <= 1 && styles.pageButtonDisabled]}><Ionicons name="chevron-back" size={18} color={page <= 1 ? colors.placeholder : colors.text} /></Pressable><Text style={styles.pageText}>Page {Math.min(page, pageCount)} of {pageCount}</Text><Pressable disabled={page >= pageCount} onPress={() => setPage((value) => value + 1)} style={[styles.pageButton, page >= pageCount && styles.pageButtonDisabled]}><Ionicons name="chevron-forward" size={18} color={page >= pageCount ? colors.placeholder : colors.text} /></Pressable></View></>}</> : <><Text style={styles.sectionTitle}>{mode === 'mine' ? 'MY REQUESTS' : 'REQUESTS FOR MY ITEMS'}</Text>{visibleRequests.length === 0 ? <Empty icon={mode === 'mine' ? 'paper-plane-outline' : 'notifications-outline'} text={mode === 'mine' ? 'You have not sent any borrowing requests.' : 'No incoming requests right now.'} /> : visibleRequests.map((request) => <BorrowingRequestCard key={request.id} request={request} mode={mode} busy={busyId === request.id} onAction={(action) => performAction(action, request.id)} />)}</>}
-  </ScrollView><BorrowingRequestModal item={selectedItem} onClose={() => setSelectedItem(null)} onSubmitted={(message) => { setSelectedItem(null); Toast.show({ type: 'success', text1: 'Request sent', text2: message, position: 'top', visibilityTime: 3000, autoHide: true }); loadAll(); }} /></>;
+  const requests = data.incoming.filter(({ status }) => status === 'pending');
+  const waiting = data.mine.filter(({ status }) => status === 'pending');
+  const earlier = [
+    ...data.incoming.filter(({ status }) => status !== 'pending').map((request) => ({ request, who: request.requester?.name, text: `${firstName(request.requester?.name)} asked, ${request.status === 'approved' ? 'you agreed' : request.status === 'rejected' ? 'you declined' : 'then cancelled'}` })),
+    ...data.mine.filter(({ status }) => status !== 'pending').map((request) => ({ request, who: request.item?.user?.name, text: `You asked ${firstName(request.item?.user?.name)}, ${ANSWERS[request.status]}` })),
+  ].sort((a, b) => b.request.created_at.localeCompare(a.request.created_at));
+
+  const needle = query.trim().toLowerCase();
+  const fits = (item: Partial<Item> | null | undefined, owner?: string | null) =>
+    (!category || item?.category?.name === category) &&
+    (!needle || [item?.name, item?.category?.name, item?.location?.name, item?.description, item?.notes, item?.serial_number, owner].some((text) => text?.toLowerCase().includes(needle)));
+  const categories = [...new Set([...data.shared, ...waiting.map(({ item }) => item)].flatMap((item) => item?.category?.name ?? []))].sort();
+  const asked = waiting.filter(({ item }) => fits(item as Partial<Item>, item?.user?.name));
+  const shared = data.shared.filter((item) => fits(item, item.user?.name));
+  const nothingShared = data.shared.length === 0 && waiting.length === 0;
+
+  const friends = (
+    <View>
+      <SectionHeader title="Friends are sharing" />
+      {nothingShared && <Notice small object="tent" title="Nothing to borrow yet" text="When a friend shares something, it shows here." action="Find people" onAction={() => router.navigate('/app/tabs/contacts')} />}
+      {!nothingShared && asked.length + shared.length === 0 && <Notice small title="Nothing matches" text="Try another word or category." />}
+      <View style={styles.rows}>
+        {asked.map((request) => (
+          <ItemRow key={`asked-${request.id}`} item={request.item} text={`${request.item?.user?.name ?? 'A friend'}, you asked`} tone="accent" onPress={() => setSent(request)} />
+        ))}
+        {shared.slice(0, limit).map((item) => <ItemRow key={item.id} item={item} text={item.user?.name ?? 'A friend'} onPress={() => setAsking(item)} />)}
+        {shared.length > limit && <Button label="Show more" kind="quiet" small onPress={() => setLimit((value) => value + PAGE)} />}
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={styles.screen}>
+      <ScreenHeader title="Borrowing">
+        {!nothingShared && <IconButton icon={searching ? 'close' : 'search'} label={searching ? 'Close search' : 'Search what friends share'} onPress={() => { setSearching((value) => !value); setQuery(''); setCategory(null); setLimit(PAGE); }} />}
+      </ScreenHeader>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.accent} colors={[colors.accent]} progressBackgroundColor={colors.surface} />}
+      >
+        {failed && <Text style={styles.stale}>Could not refresh. This is what loaded last.</Text>}
+        {searching ? (
+          <>
+            <SearchField value={query} onChange={(value) => { setQuery(value); setLimit(PAGE); }} placeholder="Name, friend or place" autoFocus />
+            {categories.length > 1 && (
+              <View style={styles.chips}>
+                <Chip label="All" on={!category} onPress={() => setCategory(null)} />
+                {categories.map((name) => <Chip key={name} label={name} on={category === name} onPress={() => setCategory(name)} />)}
+              </View>
+            )}
+            {friends}
+          </>
+        ) : (
+          <>
+            <LoanStrip loans={loans} />
+            {requests.map((request) => (
+              <BorrowingRequestCard key={request.id} request={request} busy={answering?.id === request.id ? answering.action : null} onAnswer={(action) => void answer(request, action)} />
+            ))}
+            {data.borrowed.length > 0 && (
+              <View>
+                <SectionHeader title="With you" />
+                <View style={styles.rows}>
+                  {data.borrowed.map((loan) => {
+                    const { due, late } = loanState(loan);
+                    const owner = ownerOf.get(loan.item_id);
+                    const when = due ? (late ? `was due ${shortDate(due)}` : `back by ${shortDate(due)}`) : 'no return date';
+                    return <ItemRow key={loan.id} item={loan.item} text={owner ? `${owner}, ${when}` : capital(when)} tone={late ? 'late' : 'accent'} />;
+                  })}
+                </View>
+              </View>
+            )}
+            {friends}
+            {earlier.length > 0 && (
+              <View style={styles.rows}>
+                <Button label={earlierOpen ? 'Hide earlier requests' : `Earlier requests, ${earlier.length}`} kind="quiet" small onPress={() => setEarlierOpen((value) => !value)} />
+                {earlierOpen && earlier.map(({ request, text }) => <ItemRow key={request.id} item={request.item} text={text} />)}
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
+      <BorrowingRequestModal
+        item={asking}
+        sent={sent}
+        onClose={() => { setAsking(null); setSent(null); }}
+        onCancel={cancel}
+        onSent={(item) => {
+          setAsking(null);
+          Toast.show({ type: 'success', text1: `You asked ${firstName(item.user?.name)} for the ${nounFor(item) ?? 'item'}` });
+          void load();
+        }}
+      />
+    </View>
+  );
 }
 
-function Segment({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) { return <TouchableOpacity style={[styles.segmentButton, active && styles.segmentActive]} onPress={onPress}><Text style={[styles.segmentText, active && styles.segmentTextActive]}>{label}</Text></TouchableOpacity>; }
-function Empty({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) { return <View style={styles.empty}><Ionicons name={icon} size={30} color={colors.textMuted} /><Text style={styles.emptyText}>{text}</Text></View>; }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg }, content: { padding: spacing.lg, paddingBottom: spacing.xl * 2 }, center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }, header: { marginBottom: spacing.lg }, title: { color: colors.text, fontSize: 24, fontWeight: '700' }, subtitle: { color: colors.textMuted, fontSize: 14, marginTop: spacing.xs }, segment: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 4, marginBottom: spacing.xl }, segmentButton: { flex: 1, minHeight: 38, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }, segmentActive: { backgroundColor: colors.primary }, segmentText: { color: colors.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'center' }, segmentTextActive: { color: '#fff' }, searchBox: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.md, marginBottom: spacing.sm }, searchInput: { flex: 1, color: colors.text, fontSize: 14, minHeight: 48 }, filterRow: { gap: spacing.sm, paddingVertical: spacing.xs, marginBottom: spacing.md }, filterChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: colors.surface }, filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary }, filterText: { color: colors.textMuted, fontSize: 12, fontWeight: '600' }, filterTextActive: { color: '#fff' }, resultsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionTitle: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginBottom: spacing.md }, resultCount: { color: colors.textMuted, fontSize: 12, marginBottom: spacing.md }, pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md, marginTop: spacing.sm, marginBottom: spacing.md }, pageButton: { width: 38, height: 38, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, pageButtonDisabled: { opacity: 0.5 }, pageText: { color: colors.text, fontSize: 13, fontWeight: '600' }, empty: { alignItems: 'center', padding: spacing.xl, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' }, emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center', marginTop: spacing.sm },
-});
+const useStyles = themed((colors) => ({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  side: { paddingHorizontal: spacing.screen },
+  content: { gap: 16, paddingHorizontal: spacing.screen, paddingTop: 4, paddingBottom: spacing.lg },
+  rows: { gap: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  stale: { color: colors.danger, fontSize: 14 },
+}));

@@ -1,3 +1,5 @@
+import type { Borrowing, Item } from './item';
+
 export type BorrowingRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
 export interface BorrowingRequest {
@@ -21,3 +23,6 @@ export interface BorrowingRequest {
   requester?: { id: number; name: string; email?: string | null } | null;
   created_at: string;
 }
+
+/** A loan as the borrower sees it. */
+export type MyBorrowing = Borrowing & { item?: Item | null };

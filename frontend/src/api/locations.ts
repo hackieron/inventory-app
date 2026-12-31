@@ -10,7 +10,7 @@ export interface CreateLocationPayload {
 
 export async function createLocation(
     payload: CreateLocationPayload
-): Promise<{ id: number; name: string }> {
+): Promise<{ id: number; name: string; address?: string | null; latitude?: number | string | null; longitude?: number | string | null }> {
     const response = await api.post('/locations', payload);
 
     return response.data.data;

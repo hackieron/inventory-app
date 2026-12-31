@@ -6,7 +6,7 @@ use OpenApi\Attributes as OA;
 
 #[OA\Info(
     version: '1.0.0',
-    title: 'Personal Inventory API',
+    title: 'Patago API',
     description: 'API for managing personal items, locations, categories, borrowers, and item history.'
 )]
 #[OA\Server(

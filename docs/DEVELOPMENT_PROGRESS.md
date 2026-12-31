@@ -1,5 +1,20 @@
 # Development Progress
 
+## 2026-12-31: Patago redesign
+
+Every screen was rebuilt in the "Rooms" design and the app was renamed. Where the older notes below describe the look of a screen, this section replaces them.
+
+- Items: a 3D room with the person's own things at their places, three places to a room; grid, map and search as other views. A lent item is a faint ghost.
+- Item: object to turn or own photo, loan card ("Day 4 of 7"), facts once, history in plain words, "Mark as returned" (`POST /api/borrowings/{id}/return`).
+- Add and edit: one form. Places can be reused or described with a name, pin and address; editing can now change the place.
+- Borrowing: eight-day strip, requests with Lend it and Decline, what is with you, what friends share, earlier requests.
+- People and Profile rebuilt; Profile has System, Light and Dark.
+- Hidden because nothing was behind them: "Forgot password" and the social sign-in buttons.
+- Fixed: tokens and payloads in the console, raw return date, repeated facts, tab bar over content, a new image request on every render, profile photo upload on the web.
+- Fixed in the backend: seven route files had a blank line before `<?php`, which was sent in front of every response and broke photos. `tests/Feature/SourceFilesTest.php` guards it.
+
+Checked in a browser (Expo web) at 390x844 in both modes, on a wide window and at 320x640. The Android bundle builds; the app was not run on a phone or emulator.
+
 Status reflects source inspected on 2026-11-18, not a production acceptance test.
 
 ## Implemented
@@ -7,16 +22,16 @@ Status reflects source inspected on 2026-11-18, not a production acceptance test
 ### Authentication and application shell
 
 - Email/password registration and login return Sanctum tokens; the client saves them in AsyncStorage.
-- Login screen has a modern purple gradient/card design. Social-login controls are deliberately hidden with `SHOW_SOCIAL`; forgot-password button is a no-op placeholder.
+- Sign-in and register share `components/auth/AuthPage.tsx`.
 - Root Expo layout mounts global toast notifications.
-- Authenticated area has five custom-tab-bar destinations: Home, My Items, Borrowed, Contacts, Profile.
+- Authenticated area has four tabs: Items, Borrowing, People, Profile.
 
 ### Items
 
 - Owned item list supports grid/list presentation, pull-to-refresh, add navigation, status summary, image placeholders, and authenticated `expo-image` loading.
 - Create/edit forms include category/location/details/image support. Item updates now create a single `item_histories` record containing human-readable changed-field lines when a field actually changes.
 - Item detail is owner-scoped and uses componentized information/history/current-borrowing cards. Detail close control is an X with back fallback.
-- Private image storage and image streaming are in place. The server logs image access/missing-file diagnostics; client has temporary verbose image diagnostics in the item list.
+- Private image storage and image streaming are in place. The server logs image access/missing-file diagnostics;
 - `resolveMediaUrl` works around Laravel URLs generated with `localhost` while the Expo client uses a LAN host.
 
 ### Contacts
@@ -39,7 +54,6 @@ Status reflects source inspected on 2026-11-18, not a production acceptance test
 
 ## Partially implemented or unverified
 
-- The Home screen is static placeholder UI: its counts render em dashes rather than API-backed values.
 - Return request controller behavior is written but its modular route file is empty, so the feature is not reachable via HTTP and has no verified mobile UI.
 - Google login endpoint exists but no verified active frontend integration is present.
 - Category API wrapper file is empty; categories are present in backend, but full category management was not verified in the mobile UI.
@@ -49,13 +63,11 @@ Status reflects source inspected on 2026-11-18, not a production acceptance test
 
 ## Known quality and technical-debt issues
 
-- `frontend/src/components/layout/CustomTabBar.tsx` contains temporary console diagnostics for incoming badge counts. `frontend/src/app/app/tabs/items/index.tsx` contains temporary image token/load/error diagnostics.
-- `frontend/src/api/axios.ts` logs every request, response, and error. Appropriate for development, but review before release because URLs and error data can be noisy/sensitive.
 - Item image authorization allows any authenticated user to fetch a stored borrowable item's image, while item discovery itself is contact-restricted.
 - Categories and locations route files are not protected by `auth:sanctum`; this may be intentional shared metadata or may be a security gap.
 - `ItemController::makeItemBorrowable()` fetches the item globally rather than owner-scoping it, so authorization needs review.
 - Existing API implementation uses direct Eloquent serialization rather than resource transformers, so fields can change when model visibility/relations change.
-- Test suite only contains Laravel example tests. No feature tests cover item ownership, contacts, requests, or borrowing races.
+- Test suite only contains Laravel example tests and a check on source files. No feature tests cover item ownership, contacts, requests, or borrowing races.
 - React Query is installed but not used as the shared cache; screens manually reload on focus/refresh.
 
 ## Verification evidence

@@ -1,55 +1,186 @@
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import Toast from 'react-native-toast-message';
+
 import { getContacts, getIncomingFriendRequests, getSentFriendRequests, respondToFriendRequest, searchUsers, sendFriendRequest } from '@/api/contacts';
-import ContactCard from '@/features/contacts/components/ContactCard';
-import { colors, radius, spacing } from '@/constants/theme';
+import { Button } from '@/components/ui/Button';
+import { SearchField } from '@/components/ui/Field';
+import { Notice, ScreenHeader, SectionHeader, Skeleton } from '@/components/ui/Screen';
+import { Text } from '@/components/ui/Text';
+import { spacing } from '@/constants/theme';
+import { themed, useColors } from '@/hooks/use-palette';
+import PersonRow from '@/features/contacts/components/PersonRow';
 import type { Contact, FriendRequest, FriendUser } from '@/types/contact';
+import { firstName } from '@/utils/loan';
+import { requestsChanged } from '@/utils/request-signal';
 
-type Mode = 'current' | 'requests' | 'sent';
+interface Data { friends: Contact[]; incoming: FriendRequest[]; sent: FriendRequest[] }
 
-export default function ContactsScreen() {
-  const [mode, setMode] = useState<Mode>('current');
-  const [contacts, setContacts] = useState<Contact[]>([]);
-  const [incoming, setIncoming] = useState<FriendRequest[]>([]);
-  const [sent, setSent] = useState<FriendRequest[]>([]);
-  const [results, setResults] = useState<FriendUser[]>([]);
-  const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(true);
+const isPending = ({ status }: FriendRequest) => status === 'pending';
+
+function borrowedText({ borrowings_count: times = 0 }: Contact) {
+  if (!times) return 'Has not borrowed from you yet';
+  return times === 1 ? 'Borrowed from you once' : `Borrowed from you ${times} times`;
+}
+
+export default function PeopleScreen() {
+  const colors = useColors();
+  const styles = useStyles();
+  const [data, setData] = useState<Data | null>(null);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<{ query: string; users: FriendUser[] | null }>({ query: '', users: [] });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [earlierOpen, setEarlierOpen] = useState(false);
+  const latest = useRef('');
 
   const load = useCallback(async () => {
     try {
-      const [current, requests, sentRequests] = await Promise.all([getContacts(), getIncomingFriendRequests(), getSentFriendRequests()]);
-      setContacts(current); setIncoming(requests); setSent(sentRequests);
-    } catch (error) { console.error('Failed to load contacts:', error); }
-    finally { setLoading(false); setRefreshing(false); }
+      const [friends, incoming, sent] = await Promise.all([getContacts(), getIncomingFriendRequests(), getSentFriendRequests()]);
+      setData({ friends, incoming, sent });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const search = async (value: string) => { setQuery(value); if (value.trim().length < 2) { setResults([]); return; } try { setResults(await searchUsers(value.trim())); } catch { setResults([]); } };
-  const send = async (user: FriendUser) => { setBusyId(user.id); try { await sendFriendRequest(user.id); Toast.show({ type: 'success', text1: 'Friend request sent', visibilityTime: 2500 }); setResults((current) => current.filter((candidate) => candidate.id !== user.id)); await load(); } catch (error: any) { Toast.show({ type: 'error', text1: 'Could not send request', text2: error?.response?.data?.message, visibilityTime: 3500 }); } finally { setBusyId(null); } };
-  const respond = async (request: FriendRequest, status: 'accepted' | 'rejected') => { setBusyId(request.id); try { await respondToFriendRequest(request.id, status); Toast.show({ type: 'success', text1: status === 'accepted' ? 'Request accepted' : 'Request rejected', visibilityTime: 2500 }); await load(); } catch (error: any) { Toast.show({ type: 'error', text1: 'Could not update request', text2: error?.response?.data?.message, visibilityTime: 3500 }); } finally { setBusyId(null); } };
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>;
-  const filteredContacts = contacts.filter((contact) => (contact.name + ' ' + (contact.email || '')).toLowerCase().includes(query.toLowerCase()));
-  const visibleRequests = mode === 'requests' ? incoming : sent;
-  const pendingCount = incoming.filter((request) => request.status === 'pending').length;
+  const search = async (value: string) => {
+    setQuery(value);
+    const wanted = value.trim();
+    latest.current = wanted;
+    if (wanted.length < 2) return;
+    let users: FriendUser[] | null = null;
+    try { users = await searchUsers(wanted); } catch { /* null says it failed */ }
+    // An answer to an earlier word must not replace a later one.
+    if (latest.current === wanted) setFound({ query: wanted, users });
+  };
 
-  return <View style={styles.container}><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}>
-    <View style={styles.header}><Text style={styles.eyebrow}>PEOPLE</Text><Text style={styles.title}>Contacts</Text><Text style={styles.subtitle}>Connect with people before lending items.</Text></View>
-    <View style={styles.search}><Ionicons name="search-outline" size={19} color={colors.textMuted} /><TextInput value={query} onChangeText={search} placeholder="Search by name or email" placeholderTextColor={colors.placeholder} style={styles.searchInput} /><Text style={styles.searchHint}>2+ chars</Text></View>
-    {results.length > 0 && <View style={styles.results}><Text style={styles.resultTitle}>PEOPLE YOU CAN CONNECT WITH</Text>{results.map((user) => <View key={user.id} style={styles.userRow}><View style={styles.avatar}><Text style={styles.avatarText}>{user.name.charAt(0).toUpperCase()}</Text></View><View style={styles.userCopy}><Text style={styles.userName}>{user.name}</Text><Text style={styles.userEmail}>{user.email}</Text></View><Pressable disabled={busyId === user.id} onPress={() => send(user)} style={styles.sendButton}>{busyId === user.id ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.sendText}>Add</Text>}</Pressable></View>)}</View>}
-    <View style={styles.tabs}><Tab label={'Current' + (contacts.length ? ' · ' + contacts.length : '')} active={mode === 'current'} onPress={() => setMode('current')} /><Tab label={'Requests' + (pendingCount ? ' · ' + pendingCount : '')} active={mode === 'requests'} onPress={() => setMode('requests')} /><Tab label="Sent" active={mode === 'sent'} onPress={() => setMode('sent')} /></View>
-    {mode === 'current' ? <><Text style={styles.sectionTitle}>CURRENT FRIENDS</Text>{filteredContacts.length === 0 ? <Empty title={query ? 'No friends found' : 'No friends yet'} text={query ? 'Try another search.' : 'Accepted friend connections will appear here.'} icon="people-outline" /> : filteredContacts.map((contact) => <ContactCard key={contact.id} contact={contact} />)}</> : <><Text style={styles.sectionTitle}>{mode === 'requests' ? 'FRIEND REQUESTS' : 'SENT REQUESTS'}</Text>{visibleRequests.length === 0 ? <Empty title={mode === 'requests' ? 'No requests yet' : 'Nothing sent yet'} text={mode === 'requests' ? 'Incoming friend requests will appear here.' : 'Search for someone above to send a request.'} icon={mode === 'requests' ? 'people-outline' : 'paper-plane-outline'} /> : visibleRequests.map((request) => <RequestCard key={request.id} request={request} mode={mode} busy={busyId === request.id} onRespond={respond} />)}</>}
-  </ScrollView></View>;
+  const run = async (key: string, action: () => Promise<unknown>, done: string) => {
+    setBusy(key);
+    try {
+      await action();
+      Toast.show({ type: 'success', text1: done });
+      requestsChanged();
+      await load();
+    } catch (error: any) {
+      Toast.show({ type: 'error', text1: 'This was not saved', text2: error?.response?.data?.message ?? 'Check your connection, then try again.' });
+    }
+    setBusy(null);
+  };
+
+  if (!data) {
+    return (
+      <View style={styles.screen}>
+        <ScreenHeader title="People" />
+        {failed
+          ? <Notice title="Your people did not load" text="Check your connection, then try again." action="Try again" onAction={() => void load()} />
+          : <View style={styles.side}><Skeleton rows={5} /></View>}
+      </View>
+    );
+  }
+
+  const wanted = query.trim();
+  const needle = wanted.toLowerCase();
+  const asking = data.incoming.filter(isPending);
+  const waiting = data.sent.filter(isPending);
+  const earlier = [
+    ...data.incoming.filter((request) => !isPending(request)).map((request) => ({ request, person: request.sender, text: request.status === 'accepted' ? 'Asked you, you accepted' : 'Asked you, you declined' })),
+    ...data.sent.filter((request) => !isPending(request)).map((request) => ({ request, person: request.receiver, text: request.status === 'accepted' ? 'You asked, they accepted' : 'You asked, they declined' })),
+  ].sort((a, b) => b.request.created_at.localeCompare(a.request.created_at));
+
+  const friendIds = new Set(data.friends.map((friend) => friend.contact_user_id));
+  const matching = data.friends.filter((friend) => `${friend.contact_user?.name ?? friend.name} ${friend.email ?? ''}`.toLowerCase().includes(needle));
+  const ready = found.query === wanted;
+  const others = found.users?.filter((user) => !friendIds.has(user.id)) ?? [];
+
+  const stateOf = (user: FriendUser) => {
+    if (waiting.some((request) => request.receiver_id === user.id)) return <Text style={styles.state}>Asked</Text>;
+    const asked = asking.find((request) => request.sender_id === user.id);
+    if (asked) return <Button label="Accept" small busy={busy === `in-${asked.id}`} onPress={() => void respond(asked, 'accepted')} />;
+    return <Button label="Add" accessibilityLabel={`Add ${user.name}`} small busy={busy === `user-${user.id}`} onPress={() => void run(`user-${user.id}`, () => sendFriendRequest(user.id), `You asked ${firstName(user.name)}`)} />;
+  };
+  const respond = (request: FriendRequest, status: 'accepted' | 'rejected') =>
+    run(`${status === 'accepted' ? 'in' : 'no'}-${request.id}`, () => respondToFriendRequest(request.id, status), status === 'accepted' ? `${firstName(request.sender?.name)} is now a friend` : 'Request declined');
+
+  return (
+    <View style={styles.screen}>
+      <ScreenHeader title="People" />
+      <View style={styles.search}><SearchField value={query} onChange={(value) => void search(value)} placeholder="Find someone by name or email" /></View>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} tintColor={colors.accent} colors={[colors.accent]} progressBackgroundColor={colors.surface} />}
+      >
+        {failed && <Text style={styles.stale}>Could not refresh. This is what loaded last.</Text>}
+        {wanted ? (
+          <>
+            {matching.length > 0 && (
+              <View>
+                <SectionHeader title="Friends" />
+                <View style={styles.rows}>{matching.map((friend) => <PersonRow key={friend.id} person={friend.contact_user} name={friend.name} text={borrowedText(friend)} />)}</View>
+              </View>
+            )}
+            {wanted.length < 2 && <Text style={styles.hint}>Type at least two letters to look for more people.</Text>}
+            {wanted.length >= 2 && !ready && <Skeleton rows={2} />}
+            {wanted.length >= 2 && ready && others.length > 0 && (
+              <View>
+                <SectionHeader title="People you can add" />
+                <View style={styles.rows}>{others.map((user) => <PersonRow key={user.id} person={user} text={user.email} end={stateOf(user)} />)}</View>
+              </View>
+            )}
+            {wanted.length >= 2 && ready && !found.users && <Notice small title="The search did not work" text="Check your connection, then try again." action="Try again" onAction={() => void search(query)} />}
+            {wanted.length >= 2 && ready && !!found.users && others.length + matching.length === 0 && <Notice small object="key" title={`No one found for “${wanted}”`} text="Check the spelling, or try their email." />}
+          </>
+        ) : (
+          <>
+            {asking.map((request) => (
+              <PersonRow key={request.id} person={request.sender} text="Wants to be your friend here">
+                <View style={styles.actions}>
+                  <Button label="Accept" accessibilityLabel={`Accept ${request.sender?.name}`} small busy={busy === `in-${request.id}`} disabled={!!busy} onPress={() => void respond(request, 'accepted')} style={styles.action} />
+                  <Button label="Decline" accessibilityLabel={`Decline ${request.sender?.name}`} kind="quiet" small busy={busy === `no-${request.id}`} disabled={!!busy} onPress={() => void respond(request, 'rejected')} style={styles.action} />
+                </View>
+              </PersonRow>
+            ))}
+            <View>
+              <SectionHeader title="Friends" note={data.friends.length ? String(data.friends.length) : undefined} />
+              {data.friends.length === 0
+                ? <Notice small object="key" title="No friends here yet" text="Find someone above. Once they accept, you can lend each other things." />
+                : <View style={styles.rows}>{data.friends.map((friend) => <PersonRow key={friend.id} person={friend.contact_user} name={friend.name} text={borrowedText(friend)} />)}</View>}
+            </View>
+            {waiting.length > 0 && (
+              <View>
+                <SectionHeader title="Waiting for an answer" />
+                <View style={styles.rows}>{waiting.map((request) => <PersonRow key={request.id} person={request.receiver} text="You asked" />)}</View>
+              </View>
+            )}
+            {earlier.length > 0 && (
+              <View style={styles.rows}>
+                <Button label={earlierOpen ? 'Hide earlier requests' : `Earlier requests, ${earlier.length}`} kind="quiet" small onPress={() => setEarlierOpen((value) => !value)} />
+                {earlierOpen && earlier.map(({ request, person, text }) => <PersonRow key={request.id} person={person} text={text} />)}
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
 }
 
-function Tab({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) { return <Pressable onPress={onPress} style={[styles.tab, active && styles.tabActive]}><Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text></Pressable>; }
-function Empty({ title, text, icon }: { title: string; text: string; icon: keyof typeof Ionicons.glyphMap }) { return <View style={styles.empty}><Ionicons name={icon} size={32} color={colors.textMuted} /><Text style={styles.emptyTitle}>{title}</Text><Text style={styles.emptyText}>{text}</Text></View>; }
-function RequestCard({ request, mode, busy, onRespond }: { request: FriendRequest; mode: 'requests' | 'sent'; busy: boolean; onRespond: (request: FriendRequest, status: 'accepted' | 'rejected') => void }) { const user = mode === 'requests' ? request.sender : request.receiver; return <View style={styles.requestCard}><View style={styles.avatar}><Text style={styles.avatarText}>{user?.name?.charAt(0).toUpperCase() || '?'}</Text></View><View style={styles.userCopy}><Text style={styles.userName}>{user?.name || 'Unknown user'}</Text><Text style={styles.userEmail}>{user?.email || 'No email available'}</Text><Text style={styles.requestStatus}>{request.status === 'pending' ? 'Wants to connect with you' : 'Request ' + request.status}</Text></View>{mode === 'requests' && request.status === 'pending' ? <View style={styles.responseActions}>{busy ? <ActivityIndicator color={colors.primary} /> : <><Pressable onPress={() => onRespond(request, 'rejected')} style={styles.reject}><Ionicons name="close" size={18} color={colors.danger} /></Pressable><Pressable onPress={() => onRespond(request, 'accepted')} style={styles.accept}><Ionicons name="checkmark" size={18} color="#fff" /></Pressable></>}</View> : <Text style={[styles.status, request.status === 'accepted' && styles.accepted]}>{request.status}</Text>}</View>; }
-
-const styles = StyleSheet.create({ container: { flex: 1, backgroundColor: colors.bg }, content: { padding: spacing.lg, paddingBottom: spacing.xl * 2 }, center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }, header: { marginBottom: spacing.lg }, eyebrow: { color: colors.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1 }, title: { color: colors.text, fontSize: 27, fontWeight: '800', marginTop: 4 }, subtitle: { color: colors.textMuted, fontSize: 14, marginTop: 4 }, search: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.md }, searchInput: { flex: 1, color: colors.text, fontSize: 14 }, searchHint: { color: colors.placeholder, fontSize: 10 }, results: { marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg }, resultTitle: { color: colors.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 0.6, marginBottom: spacing.sm }, userRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }, avatar: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, avatarText: { color: '#fff', fontSize: 17, fontWeight: '800' }, userCopy: { flex: 1 }, userName: { color: colors.text, fontSize: 14, fontWeight: '700' }, userEmail: { color: colors.textMuted, fontSize: 12, marginTop: 2 }, sendButton: { minWidth: 54, minHeight: 34, borderRadius: radius.sm, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, sendText: { color: '#fff', fontSize: 12, fontWeight: '700' }, tabs: { flexDirection: 'row', gap: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 4, marginTop: spacing.lg, marginBottom: spacing.xl }, tab: { flex: 1, minHeight: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' }, tabActive: { backgroundColor: colors.primary }, tabText: { color: colors.textMuted, fontSize: 12, fontWeight: '700' }, tabTextActive: { color: '#fff' }, sectionTitle: { color: colors.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.7, marginBottom: spacing.md }, requestCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.sm }, requestStatus: { color: colors.textMuted, fontSize: 11, marginTop: 6 }, responseActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, reject: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.dangerBg, alignItems: 'center', justifyContent: 'center' }, accept: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, status: { color: colors.textMuted, fontSize: 12, textTransform: 'capitalize' }, accepted: { color: '#2E8B57' }, empty: { alignItems: 'center', padding: spacing.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', borderRadius: radius.lg }, emptyTitle: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: spacing.sm }, emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center', marginTop: spacing.xs, lineHeight: 19 } });
+const useStyles = themed((colors) => ({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  side: { paddingHorizontal: spacing.screen },
+  search: { paddingHorizontal: spacing.screen, paddingBottom: 12 },
+  content: { gap: 18, paddingHorizontal: spacing.screen, paddingTop: 4, paddingBottom: spacing.lg },
+  rows: { gap: 10 },
+  actions: { flexDirection: 'row', gap: 10 },
+  action: { flex: 1 },
+  state: { color: colors.accent, fontSize: 14, fontWeight: '600' },
+  hint: { color: colors.textMuted, fontSize: 14 },
+  stale: { color: colors.danger, fontSize: 14 },
+}));

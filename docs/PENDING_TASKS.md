@@ -12,20 +12,22 @@
 
 ## Priority 1: finish incomplete product flows
 
-1. Choose and complete one return workflow. Either register and test `ReturnRequestController` routes plus client screens, or remove/deprecate it and keep owner-direct return as the supported path.
-2. Implement real Home dashboard metrics for owned items, current borrowings, and incoming requests.
+1. The app now uses the owner-direct return. Decide about the unused one: either register and test `ReturnRequestController` routes plus client screens, or remove/deprecate it and keep owner-direct return as the supported path.
+2. Place names are unique across all people (`unique:locations,name`), so a second person cannot name a place "Kitchen"; the app asks them to add a word. `locations` needs an owner, and `name` is required in the database although the API says it may be empty. Deleting an item has an API but no button.
 3. Decide whether manual contact CRUD is still a supported product feature. Current contacts UI is friend-request-first, and the list endpoint hides manual contacts with no `contact_user_id`.
 4. Add a client-facing category/location management experience or remove unused API/form assumptions. Correct `LocationController::update` if address/coordinates must be editable.
 5. Implement a deliberate session bootstrap/expired-token path instead of always redirecting `/` to `/auth` and relying on later request failures.
 
 ## Priority 2: code health and observability
 
-1. Remove or gate development logs in Axios, the item list image loader, the item image controller, and CustomTabBar once image/badge investigation is complete.
-2. Run and repair `npm.cmd run lint` in `frontend`; document and fix any existing rules incrementally. Also run `npx tsc --noEmit` after TypeScript changes.
+1. Remove the diagnostic logs in the item image controller.
+2. `npm.cmd run lint` in `frontend` has two problems left, in `api/axios.ts` and the starter's `use-color-scheme.web.ts`. Also run `npx tsc --noEmit` after TypeScript changes.
 3. Add API Resource classes or explicit response DTOs for stable public response contracts.
 4. Consolidate legacy direct borrowing APIs and the request-based flow to avoid conflicting item/borrowing state rules. The unused `BorrowingController::request()` is especially confusing because its route is not registered.
 5. Add database constraints/indexes for relationships where appropriate, after evaluating existing data: contact pair uniqueness, friend-request pair policy, and potentially a durable active-borrowing invariant.
 6. Replace human-readable-only item history diffs with structured change data if histories will be filtered/audited programmatically. This requires an additive schema/API plan.
+
+7. Try the redesign on a real Android phone and an iPhone: photos, maps, date picker, keyboard and safe areas were only checked in a browser.
 
 ## Priority 3: deployment and configuration
 

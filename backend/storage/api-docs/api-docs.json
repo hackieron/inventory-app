@@ -1,7 +1,7 @@
 {
     "openapi": "3.0.0",
     "info": {
-        "title": "Personal Inventory API",
+        "title": "Patago API",
         "description": "API for managing personal items, locations, categories, borrowers, and item history.",
         "version": "1.0.0"
     },

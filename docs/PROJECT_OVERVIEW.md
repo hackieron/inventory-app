@@ -1,8 +1,8 @@
-# Inventory App: Project Overview
+# Patago: Project Overview
 
 ## Purpose
 
-Inventory App is a mobile personal-inventory application. A signed-in user records items they own, assigns optional categories and locations, keeps an item history, and shares eligible items with accepted contacts through a request/approval borrowing flow.
+Patago (the repository is still called inventory-app) is a mobile personal-inventory application. A signed-in user records items they own, assigns optional categories and locations, keeps an item history, and shares eligible items with accepted contacts through a request/approval borrowing flow.
 
 The repository contains two applications:
 
@@ -10,6 +10,8 @@ The repository contains two applications:
 - `backend/`: the Laravel API and database migrations.
 
 The root `src/` directory is an inactive duplicate/legacy structure. It is deliberately out of scope for implementation work.
+
+The name changed from Pinventory to Patago in what people see. The Android package id (`com.shinran.pinventory`), the Expo slug and the link scheme (`frontend`) were kept on purpose: changing them would make a new app for the stores and break existing links.
 
 ## Primary use cases
 
@@ -58,4 +60,4 @@ Laravel needs the standard generated `APP_KEY`, a database configured through `b
 
 ## Scope note
 
-This overview describes implementation visible in the repository as of 2026-11-18. See `DEVELOPMENT_PROGRESS.md` and `PENDING_TASKS.md` for functionality that exists but is incomplete, legacy, or needs validation.
+This overview describes implementation visible in the repository as of 2026-12-31. See `DEVELOPMENT_PROGRESS.md` and `PENDING_TASKS.md` for functionality that exists but is incomplete, legacy, or needs validation.

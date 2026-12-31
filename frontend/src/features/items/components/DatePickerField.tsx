@@ -1,148 +1,68 @@
-
 import { useState } from 'react';
-import {
-  Platform,
-  Pressable,
-  Text,
-  View,
-} from 'react-native';
+import { Platform, Pressable } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Ionicons } from '@expo/vector-icons';
 
-import { colors } from '@/constants/theme';
-import { itemStyles as s } from '../styles/createItemStyles';
+import { Button } from '@/components/ui/Button';
+import { FieldFrame } from '@/components/ui/Field';
+import { Icon } from '@/components/ui/Icon';
+import { Text } from '@/components/ui/Text';
+import { themed, useAppearance, useColors } from '@/hooks/use-palette';
+import { isoDay, pickedDay, shortDate } from '@/utils/dates';
 
-interface DatePickerFieldProps {
+export interface DatePickerFieldProps {
   value: string;
   onChange: (date: string) => void;
-  label?: string;
-  emptyLabel?: string;
+  label: string;
+  emptyLabel: string;
   minimumDate?: Date;
+  /** Today unless given; null for no limit. */
   maximumDate?: Date | null;
+  wrong?: boolean;
 }
 
-function formatDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-}
-
-export default function DatePickerField({
-  value,
-  onChange,
-  label = 'Purchase date',
-  emptyLabel = 'Select purchase date',
-  minimumDate,
-  maximumDate = new Date(),
-}: DatePickerFieldProps) {
-  const [showPicker, setShowPicker] = useState(false);
-
-  const selectedDate = value
-    ? new Date(`${value}T12:00:00`)
-    : new Date();
-
-  const displayDate = value
-    ? selectedDate.toLocaleDateString('en-US', {
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    : emptyLabel;
-
-  const handleValueChange = (
-    event: any,
-    date?: Date
-  ) => {
-    if (date) {
-      onChange(formatDate(date));
-    }
-
-    if (Platform.OS === 'android') {
-      setShowPicker(false);
-    }
-  };
+export default function DatePickerField({ value, onChange, label, emptyLabel, minimumDate, maximumDate = new Date(), wrong }: DatePickerFieldProps) {
+  const { scheme } = useAppearance();
+  const colors = useColors();
+  const styles = useStyles();
+  const [open, setOpen] = useState(false);
+  const day = pickedDay(value);
 
   return (
-    <View style={s.field}>
-      <View style={s.fieldHeader}>
-        <Text style={s.fieldLabel}>{label}</Text>
-        <Text style={s.optional}>Optional</Text>
-      </View>
-
-      <Pressable
-        style={s.inputShell}
-        onPress={() => setShowPicker(true)}
-        accessibilityRole="button"
-        accessibilityLabel="Select purchase date"
-      >
-        <Ionicons
-          name="calendar-outline"
-          size={19}
-          color={colors.textMuted}
-        />
-
-        <Text
-          style={{
-            flex: 1,
-            fontSize: 14,
-            color: value ? colors.text : colors.placeholder,
-          }}
-        >
-          {displayDate}
-        </Text>
-
-        {value ? (
-          <Pressable
-            onPress={(event) => {
-              event.stopPropagation();
-              onChange('');
-            }}
-            hitSlop={10}
-          >
-            <Ionicons
-              name="close-circle"
-              size={19}
-              color={colors.textMuted}
-            />
+    <>
+      <FieldFrame label={label} optional wrong={wrong} focused={open}>
+        <Pressable style={styles.value} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`${label}, ${day ? shortDate(day, true) : emptyLabel}`}>
+          <Icon name="calendar" size={20} color={colors.textMuted} />
+          <Text style={[styles.text, !day && styles.empty]}>{day ? shortDate(day, true) : emptyLabel}</Text>
+        </Pressable>
+        {!!value && (
+          <Pressable onPress={() => onChange('')} accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`} style={styles.clear}>
+            <Icon name="close" size={18} color={colors.textMuted} />
           </Pressable>
-        ) : (
-          <Ionicons
-            name="chevron-down"
-            size={17}
-            color={colors.textMuted}
-          />
         )}
-      </Pressable>
-
-      {showPicker && (
+      </FieldFrame>
+      {open && (
         <DateTimePicker
-          value={selectedDate}
+          value={day ?? minimumDate ?? new Date()}
           mode="date"
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          themeVariant={scheme}
           minimumDate={minimumDate}
           maximumDate={maximumDate ?? undefined}
-          onValueChange={handleValueChange}
-          onDismiss={() => setShowPicker(false)}
+          onValueChange={(_event: unknown, date?: Date) => {
+            if (date) onChange(isoDay(date));
+            if (Platform.OS === 'android') setOpen(false);
+          }}
+          onDismiss={() => setOpen(false)}
         />
       )}
-
-      {Platform.OS === 'ios' && showPicker && (
-        <Pressable
-          onPress={() => setShowPicker(false)}
-          style={{ alignSelf: 'flex-end', padding: 12 }}
-        >
-          <Text
-            style={{
-              color: colors.primary,
-              fontWeight: '700',
-            }}
-          >
-            Done
-          </Text>
-        </Pressable>
-      )}
-    </View>
+      {open && Platform.OS === 'ios' && <Button label="Done" kind="quiet" small onPress={() => setOpen(false)} />}
+    </>
   );
 }
+
+const useStyles = themed((colors) => ({
+  value: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  text: { flex: 1, fontSize: 15 },
+  empty: { color: colors.placeholder },
+  clear: { width: 44, height: 44, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
+}));

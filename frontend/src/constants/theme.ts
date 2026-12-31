@@ -63,19 +63,74 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
-export const colors = {
-  bg: '#FAFAF9',
-  surface: '#FFFFFF',
-  border: '#E5E3E0',
-  borderFocus: '#111111',
-  text: '#111111',
-  textMuted: '#6B6862',
-  placeholder: '#9C9890',
-  primary: '#111111',
-  primaryDisabled: '#B8B5AF',
-  danger: '#D14343',
-  dangerBg: '#FBEAEA',
+
+/**
+ * Patago's look: electric lime and deep charcoal, dark or light.
+ * `primary` is only ever a fill, with `onPrimary` on it (never white). Lime cannot be read on white, so words
+ * and lines use `accent`, and a loan's bar uses `loan` with `onLoan`: lime on dark, charcoal on light.
+ */
+const dark = {
+  /** Behind the phone-width column on a wide window. */
+  outside: '#0A0A0A',
+  bg: '#121212',
+  bar: '#171717',
+  surface: '#1E1E1E',
+  pressed: '#2A2A2A',
+  tile: '#2E2E2E',
+  track: '#3C3C3C',
+  border: '#2E2E2E',
+  borderStrong: '#5A5A5A',
+  text: '#F5F5F5',
+  textMuted: '#A8A8A8',
+  placeholder: '#949494',
+  primary: '#C6FF00',
+  onPrimary: '#121212',
+  accent: '#C6FF00',
+  loan: '#C6FF00',
+  onLoan: '#121212',
+  /** A label standing on a picture, when it is not the chosen one. */
+  light: '#F5F5F5',
+  onLight: '#121212',
+  danger: '#FF8A75',
+  onDanger: '#121212',
+  dangerBg: '#3A211C',
+  scrim: 'rgba(0,0,0,0.75)',
+  /** The light an item stands in, from its middle outwards to `bg`. */
+  glow: '#4A4A4A',
+  glowEdge: '#272727',
 };
+
+export type Palette = typeof dark;
+
+const light: Palette = {
+  outside: '#E4E4E4',
+  bg: '#F5F5F5',
+  bar: '#FFFFFF',
+  surface: '#FFFFFF',
+  pressed: '#EBEBEB',
+  tile: '#EAEAEA',
+  track: '#D2D2D2',
+  border: '#DEDEDE',
+  borderStrong: '#8C8C8C',
+  text: '#121212',
+  textMuted: '#5C5C5C',
+  placeholder: '#6E6E6E',
+  primary: '#C6FF00',
+  onPrimary: '#121212',
+  accent: '#4B6300',
+  loan: '#121212',
+  onLoan: '#C6FF00',
+  light: '#FFFFFF',
+  onLight: '#121212',
+  danger: '#B3261E',
+  onDanger: '#FFFFFF',
+  dangerBg: '#FBE7E4',
+  scrim: 'rgba(18,18,18,0.5)',
+  glow: '#FFFFFF',
+  glowEdge: '#F0F0F0',
+};
+
+export const palettes = { dark, light };
 
 export const spacing = {
   xs: 4,
@@ -83,10 +138,15 @@ export const spacing = {
   md: 16,
   lg: 24,
   xl: 32,
+  /** Space between a screen's edge and its content. */
+  screen: 20,
 };
 
 export const radius = {
-  sm: 8,
-  md: 12,
-  lg: 16,
+  sm: 9,
+  md: 14,
+  lg: 18,
 };
+
+/** On a wide window the app keeps this width, centred. */
+export const COLUMN_WIDTH = 430;

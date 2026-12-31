@@ -29,15 +29,15 @@ Expo Router has a root stack at `frontend/src/app/_layout.tsx`. `frontend/src/ap
 
 - `auth/`: login, registration, and its stack layout.
 - `app/_layout.tsx`: authenticated-area stack; declares tab navigation plus modal item creation and contacts routes.
-- `app/tabs/_layout.tsx`: Home, My Items, Borrowed, Contacts, and Profile tabs, rendered through `components/layout/CustomTabBar.tsx`.
+- `app/tabs/_layout.tsx`: Items, Borrowing, People, and Profile tabs (routes `items`, `borrowed`, `contacts`, `profile`), rendered through `components/layout/CustomTabBar.tsx`.
 - `app/items/[id].tsx`: owned-item detail/edit screen. The backend `GET /items/{id}` is owner-scoped.
 - `app/tabs/contacts.tsx`: tab-route wrapper for `app/contacts/index.tsx`.
 
-`app/explore.tsx` and several generic Expo starter components remain in the active tree but are not part of the tab flow verified above.
+`app/explore.tsx` only redirects to `/`. Several generic Expo starter components, `screens/LoginScreen.tsx`, `screens/RegisterScreen.tsx` and `features/contacts/components/ContactForm.tsx` are in the tree but no route uses them.
 
 ### API and state flow
 
-Endpoint wrappers live in `frontend/src/api/`. `axios.ts` sets the API base URL, adds `Authorization: Bearer <token>` from `utils/auth.ts`, and logs requests/responses/errors. Screens mostly use local React state plus `useFocusEffect` and explicit pull-to-refresh; React Query is installed but not used by the inspected active feature flow.
+Endpoint wrappers live in `frontend/src/api/`. `axios.ts` sets the API base URL, adds `Authorization: Bearer <token>` from `utils/auth.ts`. In development it warns with only the status and path of a failed call; tokens and payloads are never logged. Screens mostly use local React state plus `useFocusEffect` and explicit pull-to-refresh; React Query is installed but not used by the inspected active feature flow.
 
 Authentication sequence:
 
@@ -50,16 +50,25 @@ The root layout mounts `react-native-toast-message`, allowing screens to use tem
 
 ### Styling and UI conventions
 
-Native components use `StyleSheet.create()` and theme values from `frontend/src/constants/theme.ts` (`colors`, `spacing`, `radius`). The theme file also contains Expo template color exports used by starter-style components. Path alias `@/*` maps to `frontend/src/*`.
+The look is electric lime (`#C6FF00`) and deep charcoal (`#121212`), in a dark and a light palette (`palettes` in `frontend/src/constants/theme.ts`).
+
+- `hooks/use-palette.tsx`: follows the phone, unless the person picks Light or Dark in Profile (kept in AsyncStorage as `appearance`). `themed()` makes both style sheets once with `StyleSheet.create()`; `useColors()` gives single values. On the web it sets `html[data-theme]`, which `global.css` reads.
+- `components/ui/`: the shared pieces (text in Sora, icons, buttons, fields, sheet, switch, skeleton, notice). Loading, empty and error states use `Skeleton` and `Notice`.
+- `components/items/Room.tsx`: the 3D room. `constants/room.ts` has the spots, `utils/places.ts` sorts places into rooms of three, `utils/item-object.ts` picks an item's object from its name (Filipino or English), then its category, else a box.
+- `components/item-details/Spotlight.tsx`: the item's photo, or its object to turn by dragging.
+- `utils/dates.ts`: a picked day (bought, back by) is read from its date part only, so a time zone cannot move it.
+- On a window wider than a phone the app is a centred column (`COLUMN_WIDTH`). Motion is short and off under reduced motion.
+
+ The theme file also contains Expo template color exports used by starter-style components. Path alias `@/*` maps to `frontend/src/*`.
 
 Item pictures use `expo-image`. Since the image route needs authentication, image callers supply a bearer header. `utils/media.ts` rewrites Laravel-generated `localhost` URLs to the configured Expo API origin, which is important for Android devices and LAN development.
 
 ### Feature boundaries
 
-- `features/items/`: creation/edit forms, image picker, map/date fields, services and hooks.
-- `features/borrowings/`: detailed cards, request modal, and the request-loading/action hook.
-- `features/contacts/`: contact card and form. The active screen primarily exposes friend-request/current-contact behavior.
-- `components/item-details/`: composable detail cards, item history, current borrowing, and item actions.
+- `features/items/`: one form for adding and editing (`ItemForm`, `useItemForm`), place, photo, map and date fields, services.
+- `features/borrowings/`: the eight-day loan strip, request card, request sheet, and `useBorrowings`.
+- `features/contacts/`: the person row used by the People screen.
+- `components/item-details/`: spotlight, loan card, facts and history.
 
 ## Backend
 

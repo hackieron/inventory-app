@@ -1,9 +1,11 @@
 import { Redirect, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 
+import { useColors } from '@/hooks/use-palette';
 import { getToken } from '@/utils/auth';
 
 export default function AuthLayout() {
+  const colors = useColors();
   const [loading, setLoading] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
 
@@ -29,5 +31,5 @@ export default function AuthLayout() {
     return <Redirect href="/app/tabs/items" />;
   }
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />;
 }

@@ -68,7 +68,7 @@ For backend modifications:
 - Protected API routes use `auth:sanctum`. Mobile requests use a bearer token saved under `auth_token` in AsyncStorage. Extend `frontend/src/api/axios.ts`; do not create a competing HTTP client.
 - API collection responses conventionally use `{ "data": ... }`; mutation responses also include `message`.
 - Laravel item images are private (`storage/app/private/items`) and are served through the authenticated `GET /api/items/{item}/image` route. React Native image calls need the bearer header; use `resolveMediaUrl` for URLs generated with a localhost host.
-- Keep frontend aliases (`@/`) and strict TypeScript. Use existing `colors`, `spacing`, and `radius` tokens in `frontend/src/constants/theme.ts`.
+- Keep frontend aliases (`@/`) and strict TypeScript. Use the `palettes`, `spacing`, and `radius` tokens in `frontend/src/constants/theme.ts`. The app has a dark and a light palette: make style sheets with `themed((colors) => ({ ... }))` and read single colours with `useColors()`, both from `frontend/src/hooks/use-palette.tsx`. Lime (`primary`) is only a fill with `onPrimary` on it; words and lines use `accent`. All text goes through `Text`/`TextInput` in `frontend/src/components/ui/Text.tsx`.
 - Item mutations, approval flows, and relationship creation can change several records. Inspect existing transaction and authorization patterns before changing these flows; use a database transaction when one operation writes multiple related records.
 
 ## WORKFLOW AND VERIFICATION

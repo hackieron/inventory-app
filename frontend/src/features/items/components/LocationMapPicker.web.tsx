@@ -1,18 +1,67 @@
-import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors } from '@/constants/theme';
-import { maplibregl } from '@/utils/maplibre-web';
-import type { MapCoordinates } from './LocationMapPicker';
-import { getToken } from '@/utils/auth';
-import { resolveMediaUrl } from '@/utils/media';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { StyleSheet, View } from 'react-native';
 
-type Props = { value: MapCoordinates | null; address: string; onChange: (coordinates: MapCoordinates) => void; onAddressChange: (address: string) => void; imageUri?: string | null };
+import { useAppearance } from '@/hooks/use-palette';
+import { HOME, MAP_STYLES } from '@/utils/map';
+import { foldCredit, maplibregl } from '@/utils/maplibre-web';
+import { MapFrame, MapPin, type LocationMapPickerProps } from './map-frame';
 
-export default function LocationMapPicker({ value, address, onChange, imageUri }: Props) {
-  const container = useRef<View>(null); const mapRef = useRef<maplibregl.Map | null>(null); const markerRef = useRef<maplibregl.Marker | null>(null);
-  useEffect(() => { if (!container.current) return; const center: [number, number] = value ? [value.longitude, value.latitude] : [120.9842, 14.5995]; const map = new maplibregl.Map({ container: container.current as unknown as HTMLElement, style: 'https://tiles.openfreemap.org/styles/liberty', center, zoom: 14 }); mapRef.current = map; const select = (longitude: number, latitude: number) => { onChange({ latitude, longitude }); markerRef.current?.remove(); const element = document.createElement('div'); element.className = 'inventory-map-marker'; if (imageUri) void getToken().then((token) => fetch(resolveMediaUrl(imageUri || ''), { headers: token ? { Authorization: `Bearer ${token}` } : undefined }).then((response) => response.blob()).then((blob) => { element.style.backgroundImage = `url(${URL.createObjectURL(blob)})`; element.textContent = ''; }).catch(() => undefined)); markerRef.current = new maplibregl.Marker({ element, draggable: true }).setLngLat([longitude, latitude]).addTo(map); markerRef.current.on('dragend', () => { const position = markerRef.current?.getLngLat(); if (position) onChange({ latitude: position.lat, longitude: position.lng }); }); }; map.on('click', (event: maplibregl.MapMouseEvent) => select(event.lngLat.lng, event.lngLat.lat)); if (value) select(value.longitude, value.latitude); return () => { markerRef.current?.remove(); map.remove(); mapRef.current = null; }; }, [imageUri, onChange, value]);
-  return <View style={styles.container}><View ref={container} style={styles.map} /><Pressable style={styles.locationButton} onPress={() => navigator.geolocation.getCurrentPosition((position) => mapRef.current?.flyTo({ center: [position.coords.longitude, position.coords.latitude], zoom: 15 }))}><Ionicons name="locate-outline" size={21} color={colors.primary} /></Pressable><View style={styles.footer}><Ionicons name="location-outline" size={17} color={colors.primary} /><Text style={styles.coordinates}>{address || (value ? `${value.latitude}, ${value.longitude}` : 'Click the map to select a location')}</Text></View></View>;
+export default function LocationMapPicker({ value, onChange }: LocationMapPickerProps) {
+  const { scheme } = useAppearance();
+  const container = useRef<View>(null);
+  const map = useRef<maplibregl.Map | null>(null);
+  const [start] = useState(value);
+  const [pin] = useState(() => (typeof document === 'undefined' ? null : document.createElement('div')));
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+
+  const pick = useEffectEvent((longitude: number, latitude: number) => { setProblem(''); onChange({ latitude, longitude }); });
+
+  useEffect(() => {
+    if (!container.current) return;
+    const made = new maplibregl.Map({
+      container: container.current as unknown as HTMLElement,
+      style: MAP_STYLES[scheme],
+      center: start ? [start.longitude, start.latitude] : HOME,
+      zoom: 13,
+      scrollZoom: false,
+      attributionControl: { compact: true },
+    });
+    foldCredit(made);
+    made.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    made.on('click', (event: maplibregl.MapMouseEvent) => pick(event.lngLat.lng, event.lngLat.lat));
+    map.current = made;
+    return () => { made.remove(); map.current = null; };
+  }, [start, scheme]);
+
+  useEffect(() => {
+    if (!map.current || !value || !pin) return;
+    const marker = new maplibregl.Marker({ element: pin, draggable: true }).setLngLat([value.longitude, value.latitude]).addTo(map.current);
+    marker.on('dragend', () => { const { lng, lat } = marker.getLngLat(); pick(lng, lat); });
+    return () => { marker.remove(); };
+  }, [value, pin, scheme]);
+
+  const locate = () => {
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setBusy(false);
+        setProblem('');
+        onChange({ latitude: coords.latitude, longitude: coords.longitude });
+        map.current?.flyTo({ center: [coords.longitude, coords.latitude], zoom: 15 });
+      },
+      () => { setBusy(false); setProblem('Your location could not be found. Tap the map instead.'); },
+      { timeout: 10000 },
+    );
+  };
+
+  return (
+    <MapFrame pinned={!!value} busy={busy} problem={problem} onLocate={locate}>
+      <View ref={container} style={styles.map} />
+      {pin && createPortal(<MapPin />, pin)}
+    </MapFrame>
+  );
 }
 
-const styles = StyleSheet.create({ container: { borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, map: { width: '100%', height: 240 }, locationButton: { position: 'absolute', right: 12, top: 12, width: 44, height: 44, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', elevation: 4 }, footer: { flexDirection: 'row', alignItems: 'center', padding: 13, gap: 8 }, coordinates: { flex: 1, fontSize: 12, color: colors.textMuted } });
+const styles = StyleSheet.create({ map: { flex: 1 } });

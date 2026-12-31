@@ -1,119 +1,106 @@
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
+import { View } from 'react-native';
+
 import { requestBorrowing } from '@/api/borrowings';
-import { colors, radius, spacing } from '@/constants/theme';
-import { useAuthImageSource } from '@/hooks/use-auth-image-source';
-import type { Item } from '@/types/item';
+import ItemThumb from '@/components/items/ItemThumb';
+import { Button } from '@/components/ui/Button';
+import { Field, FormError } from '@/components/ui/Field';
+import Sheet from '@/components/ui/Sheet';
+import { Text } from '@/components/ui/Text';
+import { themed } from '@/hooks/use-palette';
 import DatePickerField from '@/features/items/components/DatePickerField';
+import type { BorrowingRequest } from '@/types/borrowing';
+import type { Item } from '@/types/item';
+import { isoDay, pickedDay, shortDate } from '@/utils/dates';
+import { placeName } from '@/utils/places';
 
-type Props = { item: Item | null; onClose: () => void; onSubmitted: (message: string) => void };
+type Props = {
+  /** A friend's item to ask for. */
+  item: Item | null;
+  /** Or a request already sent, to look at or take back. */
+  sent?: BorrowingRequest | null;
+  onClose: () => void;
+  onSent: (item: Item) => void;
+  onCancel: (request: BorrowingRequest) => Promise<void>;
+};
 
-export default function BorrowingRequestModal({ item, onClose, onSubmitted }: Props) {
+export default function BorrowingRequestModal({ item, sent, onClose, onSent, onCancel }: Props) {
+  return (
+    <Sheet open={!!item || !!sent} title={sent ? 'You asked for this' : 'Ask to borrow'} onClose={onClose}>
+      {item && <AskForm key={item.id} item={item} onSent={onSent} />}
+      {!item && sent && <SentRequest key={sent.id} request={sent} onCancel={onCancel} />}
+    </Sheet>
+  );
+}
+
+function Subject({ item }: { item: BorrowingRequest['item'] }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.subject}>
+      <ItemThumb item={item} size={96} />
+      <View style={styles.copy}>
+        <Text style={styles.name} numberOfLines={2}>{item?.name ?? 'Removed item'}</Text>
+        <Text style={styles.line}>{item?.user?.name ?? 'A friend'}</Text>
+        {!!item?.location && <Text style={styles.line} numberOfLines={1}>{item.location.name ?? 'Pinned place'}</Text>}
+      </View>
+    </View>
+  );
+}
+
+function AskForm({ item, onSent }: { item: Item; onSent: (item: Item) => void }) {
+  const styles = useStyles();
   const [returnDate, setReturnDate] = useState('');
   const [notes, setNotes] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const today = new Date();
-  const imageSource = useAuthImageSource(item?.image_url);
 
-  const submit = async () => {
-    if (!item) return;
-    if (returnDate && !/^\d{4}-\d{2}-\d{2}$/.test(returnDate)) {
-      setError('Use the date format YYYY-MM-DD.');
+  const send = async () => {
+    if (returnDate && returnDate < isoDay(new Date())) {
+      setError('Pick today or a later day.');
       return;
     }
-    setSubmitting(true);
+    setSending(true);
     setError('');
     try {
-      const result = await requestBorrowing(item.id, {
-        expected_return_at: returnDate ? `${returnDate}T23:59:59` : null,
-        notes: notes.trim() || null,
-      });
-      setReturnDate('');
-      setNotes('');
-      onSubmitted(result.message || 'Borrowing request sent.');
+      await requestBorrowing(item.id, { expected_return_at: returnDate ? `${returnDate}T23:59:59` : null, notes: notes.trim() || null });
+      onSent(item);
     } catch (requestError: any) {
-      setError(requestError?.response?.data?.message || 'Could not send the request. Please try again.');
-    } finally {
-      setSubmitting(false);
+      setError(requestError?.response?.data?.message ?? 'This was not sent. Check your connection, then try again.');
+      setSending(false);
     }
   };
 
   return (
-    <Modal visible={!!item} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={styles.headingRow}>
-            <View style={styles.headingCopy}>
-              <Text style={styles.eyebrow}>BORROWING REQUEST</Text>
-              <Text style={styles.title}>Request {item?.name}</Text>
-            </View>
-            <Pressable onPress={onClose} accessibilityLabel="Close request form" hitSlop={12}>
-              <Ionicons name="close" size={24} color={colors.textMuted} />
-            </Pressable>
-          </View>
-          <View style={styles.itemCard}>
-            {imageSource ? <Image source={imageSource} style={styles.itemImage} contentFit="cover" /> : <View style={styles.itemImageFallback}><Ionicons name="cube-outline" size={28} color={colors.textMuted} /></View>}
-            <View style={styles.itemDetails}>
-              <Text style={styles.itemOverline}>ITEM DETAILS</Text>
-              <Text style={styles.itemName} numberOfLines={2}>{item?.name}</Text>
-              {!!item?.category && <Text style={styles.itemMeta}>{item.category.name}</Text>}
-              {!!item?.location && <View style={styles.metaRow}><Ionicons name="location-outline" size={13} color={colors.textMuted} /><Text style={styles.itemMeta}>{item.location.name}</Text></View>}
-              {!!item?.serial_number && <Text style={styles.itemMeta}>Serial · {item.serial_number}</Text>}
-            </View>
-          </View>
-          <Text style={styles.helper}>The owner will review your request before the item is lent to you.</Text>
-          <DatePickerField value={returnDate} onChange={setReturnDate} label="Expected return date" emptyLabel="Choose a return date" minimumDate={today} maximumDate={null} />
-          <Text style={styles.label}>Message <Text style={styles.optional}>(optional)</Text></Text>
-          <TextInput value={notes} onChangeText={setNotes} placeholder="Tell the owner why you need it or where it will be used" placeholderTextColor={colors.placeholder} style={[styles.input, styles.multiline]} multiline maxLength={500} />
-          <Text style={styles.counter}>{notes.length}/500</Text>
-          {!!error && <Text style={styles.error}>{error}</Text>}
-          <Pressable disabled={submitting} onPress={submit} style={[styles.submit, submitting && styles.disabled]}>
-            {submitting ? <ActivityIndicator color="#fff" /> : <><Ionicons name="paper-plane-outline" size={18} color="#fff" /><Text style={styles.submitText}>Send request</Text></>}
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    <>
+      <Subject item={{ ...item, location: item.location && { name: placeName(item.location) } }} />
+      {!!item.description && <Text style={styles.text}>{item.description}</Text>}
+      <DatePickerField label="Back by" emptyLabel="Pick a date" value={returnDate} onChange={setReturnDate} minimumDate={new Date()} maximumDate={null} />
+      <Field label="Message" optional multiline placeholder="What you need it for" value={notes} onChangeText={setNotes} maxLength={500} hint={notes.length > 400 ? `${500 - notes.length} letters left` : undefined} />
+      {!!error && <FormError>{error}</FormError>}
+      <Button label="Send request" onPress={send} busy={sending} />
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.42)' },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, paddingBottom: spacing.xl },
-  headingRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  headingCopy: { flex: 1, paddingRight: spacing.md },
-  eyebrow: { color: colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
-  title: { color: colors.text, fontSize: 22, fontWeight: '700', marginTop: spacing.xs },
-  helper: { color: colors.textMuted, fontSize: 14, lineHeight: 20, marginTop: spacing.md, marginBottom: spacing.lg },
-  itemCard: { flexDirection: 'row', gap: spacing.md, padding: spacing.md, backgroundColor: colors.bg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, marginTop: spacing.lg },
-  itemImage: { width: 76, height: 76, borderRadius: radius.sm, backgroundColor: colors.surface },
-  itemImageFallback: { width: 76, height: 76, borderRadius: radius.sm, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  itemDetails: { flex: 1, justifyContent: 'center', gap: 3 },
-  itemOverline: { color: colors.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  itemName: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  itemMeta: { color: colors.textMuted, fontSize: 12 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  label: { color: colors.text, fontSize: 13, fontWeight: '600', marginBottom: spacing.xs },
-  optional: { color: colors.textMuted, fontWeight: '400' },
-  input: { borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, color: colors.text, fontSize: 15, minHeight: 48, paddingHorizontal: spacing.md, marginBottom: spacing.md },
-  multiline: { minHeight: 88, paddingTop: spacing.md, textAlignVertical: 'top' },
-  counter: { color: colors.textMuted, fontSize: 11, textAlign: 'right', marginTop: -spacing.sm, marginBottom: spacing.md },
-  error: { color: colors.danger, fontSize: 13, marginBottom: spacing.md },
-  submit: { minHeight: 50, borderRadius: radius.md, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: spacing.sm },
-  disabled: { opacity: 0.6 },
-  submitText: { color: '#fff', fontSize: 15, fontWeight: '700' },
-});
+function SentRequest({ request, onCancel }: { request: BorrowingRequest; onCancel: (request: BorrowingRequest) => Promise<void> }) {
+  const styles = useStyles();
+  const [busy, setBusy] = useState(false);
+  const until = pickedDay(request.expected_return_at);
+  return (
+    <>
+      <Subject item={request.item} />
+      <Text style={styles.text}>{until ? `You would bring it back by ${shortDate(until)}.` : 'You gave no return date.'} {request.item?.user?.name ?? 'The owner'} has not answered yet.</Text>
+      {!!request.notes && <Text style={styles.quote}>“{request.notes}”</Text>}
+      <Button label="Cancel request" kind="quiet" busy={busy} onPress={async () => { setBusy(true); await onCancel(request); setBusy(false); }} />
+    </>
+  );
+}
+
+const useStyles = themed((colors) => ({
+  subject: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  copy: { flex: 1, minWidth: 0, gap: 3 },
+  name: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
+  line: { color: colors.textMuted, fontSize: 14 },
+  text: { color: colors.textMuted, fontSize: 15, lineHeight: 22 },
+  quote: { fontSize: 15, lineHeight: 22 },
+}));

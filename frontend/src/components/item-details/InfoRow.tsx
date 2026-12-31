@@ -1,37 +1,22 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, spacing } from '@/constants/theme';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
 
-type Props = {
-  label: string;
-  value: string;
-  style?: object;
-};
+import { Text } from '@/components/ui/Text';
+import { themed } from '@/hooks/use-palette';
 
-export function InfoRow({ label, value, style }: Props) {
+/** One fact about an item. */
+export function InfoRow({ label, value, children }: { label: string; value?: string; children?: ReactNode }) {
+  const styles = useStyles();
   return (
-    <View style={[styles.infoRow, style]}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
+    <View style={styles.row}>
+      <Text style={styles.label}>{label}</Text>
+      {children ?? <Text style={styles.value} numberOfLines={2}>{value}</Text>}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  infoRow: {
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  infoLabel: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginBottom: 3,
-  },
-  infoValue: {
-    fontSize: 15,
-    color: colors.text,
-  },
-});
+const useStyles = themed((colors) => ({
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, minHeight: 46, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border },
+  label: { color: colors.textMuted, fontSize: 15 },
+  value: { flexShrink: 1, fontSize: 15, fontWeight: '600', textAlign: 'right' },
+}));

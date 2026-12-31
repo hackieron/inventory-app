@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import api from '@/api/axios';
 
 export interface User {
@@ -82,9 +84,14 @@ export async function updateProfile(data: Pick<User, 'name' | 'email'>): Promise
 
 export async function updateAvatar(uri: string): Promise<User> {
   const form = new FormData();
-  form.append('avatar', { uri, name: 'profile.jpg', type: 'image/jpeg' } as unknown as Blob);
+  if (Platform.OS === 'web') {
+    form.append('avatar', await (await fetch(uri)).blob(), 'profile.jpg');
+  } else {
+    form.append('avatar', { uri, name: 'profile.jpg', type: 'image/jpeg' } as unknown as Blob);
+  }
   const response = await api.post<{ data: User }>('/profile/avatar', form, {
-    headers: { 'Content-Type': 'multipart/form-data' },
+    // Left out on the web, where the browser adds the boundary itself.
+    headers: { 'Content-Type': Platform.OS === 'web' ? undefined : 'multipart/form-data' },
   });
   return response.data.data;
 }

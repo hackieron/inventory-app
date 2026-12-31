@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { getToken } from '@/utils/auth';
 import { resolveMediaUrl } from '@/utils/media';
@@ -12,6 +12,11 @@ export function useAuthImageSource(url?: string | null) {
   }, []);
 
   const uri = resolveMediaUrl(url);
-  if (!uri || token === undefined) return null;
-  return { uri, headers: token ? { Authorization: `Bearer ${token}` } : undefined };
+
+  // One object for as long as nothing changed: on the web a new one makes expo-image fetch the picture
+  // again and drop the one it is still showing.
+  return useMemo(
+    () => (!uri || token === undefined ? null : { uri, headers: token ? { Authorization: `Bearer ${token}` } : undefined }),
+    [uri, token],
+  );
 }

@@ -17,7 +17,8 @@ export async function submitItemUpdate(id: number, payload: {
   form.append('purchase_date', payload.purchase_date || '');
   form.append('description', payload.description || '');
   form.append('notes', payload.notes || '');
-  if (payload.location_id !== null) form.append('location_id', String(payload.location_id));
+  // Empty clears it, as with the other optional fields.
+  form.append('location_id', payload.location_id === null ? '' : String(payload.location_id));
 
   if (payload.image) {
     if (Platform.OS === 'web') {

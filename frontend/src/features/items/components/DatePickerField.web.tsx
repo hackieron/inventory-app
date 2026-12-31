@@ -1,18 +1,27 @@
-import { Pressable, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors } from '@/constants/theme';
-import { itemStyles as s } from '../styles/createItemStyles';
-export default function DatePickerField({ value, onChange, label = 'Purchase date', emptyLabel = 'Select purchase date', minimumDate, maximumDate = new Date() }: { value: string; onChange: (date: string) => void; label?: string; emptyLabel?: string; minimumDate?: Date; maximumDate?: Date | null }) {
-  const format = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
-  const min = minimumDate ? format(minimumDate) : undefined;
-  const max = maximumDate ? format(maximumDate) : undefined;
-  return <View style={s.field}>
-    <View style={s.fieldHeader}><Text style={s.fieldLabel}>{label}</Text><Text style={s.optional}>Optional</Text></View>
-    <View style={s.inputShell}>
-      <Ionicons name="calendar-outline" size={19} color={colors.textMuted} />
-      <input type="date" aria-label={label} min={min} max={max} value={value} placeholder={emptyLabel} onChange={(e) => onChange(e.currentTarget.value)}
-        style={{ flex: 1, minWidth: 0, height: 48, border: 'none', outline: 'none', background: 'transparent', color: colors.text, fontSize: 14 }} />
-      {!!value && <Pressable accessibilityLabel="Clear purchase date" onPress={() => onChange('')}><Ionicons name="close-circle" size={19} color={colors.textMuted} /></Pressable>}
-    </View>
-  </View>;
+import { useState } from 'react';
+
+import { FieldFrame } from '@/components/ui/Field';
+import { useAppearance, useColors } from '@/hooks/use-palette';
+import { isoDay } from '@/utils/dates';
+import type { DatePickerFieldProps } from './DatePickerField';
+
+export default function DatePickerField({ value, onChange, label, minimumDate, maximumDate = new Date(), wrong }: DatePickerFieldProps) {
+  const { scheme } = useAppearance();
+  const colors = useColors();
+  const [focused, setFocused] = useState(false);
+  return (
+    <FieldFrame label={label} optional wrong={wrong} focused={focused}>
+      <input
+        type="date"
+        aria-label={label}
+        min={minimumDate && isoDay(minimumDate)}
+        max={maximumDate ? isoDay(maximumDate) : undefined}
+        value={value}
+        onChange={(event) => onChange(event.currentTarget.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={{ flex: 1, minWidth: 0, height: 48, padding: 0, border: 'none', outline: 'none', background: 'transparent', colorScheme: scheme, color: value ? colors.text : colors.placeholder, fontFamily: 'Sora_400Regular', fontSize: 15 }}
+      />
+    </FieldFrame>
+  );
 }
