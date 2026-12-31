@@ -10,3 +10,5 @@
 - `demo-seed.php`: fake people and items for a fresh local database.
   `php artisan migrate:fresh && php artisan tinker --execute="require '<path>/demo-seed.php';"` prints a token for Mara
   (every account's password is `password`). It is for local use only.
+
+The film about the app, its captured screens and loose pieces are in `../promo/`.

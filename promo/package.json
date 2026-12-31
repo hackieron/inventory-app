@@ -1,0 +1,26 @@
+{
+  "name": "patago-promo",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "studio": "remotion studio",
+    "objects": "node capture/objects.mjs",
+    "capture": "node capture/capture.mjs",
+    "check": "node capture/check.mjs",
+    "preview": "node capture/preview.mjs",
+    "types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.553",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "remotion": "4.0.553"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "esbuild": "0.28.1",
+    "sharp": "0.34.5",
+    "three": "0.182.0",
+    "typescript": "5.9.3"
+  }
+}
