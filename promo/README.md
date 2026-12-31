@@ -18,7 +18,7 @@ You need Node 22, ffmpeg, and Playwright with its Chromium (installed globally o
     npm run sound                # only the sound, into .work/patago.wav
     npm run measure -- film/patago-wide.mp4   # loudness, peaks, silence, taps on their frames
 
-`npm run film -- --only=tall` makes one shape. `npm run film -- --frames=400-440` writes only those frames, as pictures in `out/`; add `--draft` for small ones. The frames are drawn in as many parts as the computer has processors and then joined.
+`npm run film -- --only=tall` makes one shape. `npm run film -- --frames=400-440` writes only those frames, as pictures in `out/`; add `--draft` for small ones. `-- --encode` only joins the frames of the last full render again. The frames are drawn in as many parts as the computer has processors and then joined.
 
 To photograph the app again you also need PHP with SQLite, Composer, Playwright with Chromium, and `composer install` in `backend` and `npm ci` in `frontend`:
 
